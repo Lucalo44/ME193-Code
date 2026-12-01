@@ -133,7 +133,7 @@ def split_sentences(text):
     return [s for s in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"(])", (text or "").strip()) if s]
 
 
-def select_facts(question, results, budget=720):
+def select_facts(question, results, budget=720, source="Wikipedia"):
     """Facts for the composer: each article's first sentence (what it is about) plus the
     sentences that best match the question, within `budget` characters, in article order."""
     picked = []                                              # (article index, sentence index, sentence)
@@ -155,7 +155,7 @@ def select_facts(question, results, budget=720):
     for ai, r in enumerate(results):
         sents = [s for a, si, s in sorted(picked) if a == ai]
         if sents:
-            out.append(f"Wikipedia '{r['title']}': " + " ".join(sents))
+            out.append(f"{source} '{r['title']}': " + " ".join(sents))
     return " | ".join(out)
 
 
@@ -171,3 +171,8 @@ def best_fact_sentence(question, facts, need_number=True):
             if sc > best_score:
                 best, best_score = s, sc
     return best if best_score >= 2 else None
+
+
+def best_relevance(question, results):
+    """The best-matching sentence's score across the results (0 = nothing relevant)."""
+    return max((relevance(question, sn) for r in results for sn in split_sentences(r.get("extract", ""))), default=0)

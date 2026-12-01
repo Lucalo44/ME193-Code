@@ -25,8 +25,9 @@ def test_schema_has_think_first_and_all_skills():
     s = plan_schema(60)
     assert list(s["properties"]) == ["parts", "steps"]
     names = [b["properties"]["skill"]["const"] for b in s["properties"]["steps"]["items"]["anyOf"]]
-    assert set(names) == set(REGISTRY) - {"read_imu", "dance_previous"}   # read_imu: placeholders read on
-    # demand; dance_previous: called by code for "the previous dance", never chosen by the model
+    assert set(names) == set(REGISTRY) - {"read_imu", "dance_previous", "web_search"}   # read_imu: placeholders read on
+    # demand; dance_previous: called by code for "the previous dance", never chosen by the model;
+    # web_search: Wikipedia's fallback until a fine-tune is trained on it
     assert "parts" not in plan_schema(0)["properties"]
 
 

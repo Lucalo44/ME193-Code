@@ -2,6 +2,21 @@
 
 All numbers come from the real models on the board (llama.cpp in App Lab's runner), called from the laptop through `adb forward tcp:9999 tcp:9999`. Plans are scored, not executed. To reproduce, run `venv/bin/python tools/eval/run_eval.py [--model ...] [--style think|parts|ft] [--think 0] [--mode tools]`, then `tools/eval/make_table.py`.
 
+## One robot in the prompt (2026-12-01)
+
+The hardware became one robot: wheels for legs, a motor at the waist, two arms on the LEGO Double Motor. The planner still writes `car` and `lego` (what v2 was trained on), and code reads them as legs and arms. One line of the prompt changed: "You plan actions for one dancing robot: wheels for legs, a motor at the waist, and two arms. In a dance, car is what the legs do and lego is what the arms do." The catalog also labels the move lists "legs, on wheels" and "arms".
+
+| Prompt | Held out (84) | Body-phrased probes (8) | Mean |
+|---|---|---|---|
+| **one robot (deployed)** | **98.8%** (83/84) | **7/8** | 21.1 s |
+| car + LEGO partner | 100% (84/84) | 6/8 | 20.7 s (benchmark) |
+
+- **Gained:** "only move your arms: windmill for 4 bars" now plans an arms solo, where it used to plan a plain spin.
+- **Lost:** `q3` "how many legs does a spider have?" answered "6 legs". The new "wheels for legs" in the prompt leaks into an unrelated answer. That is within the regression gate (one command), but it's a real cost.
+- **Still missed:** "spin on your wheels while your arms point" becomes a plain spin.
+
+The v3 data trains on the new prompt and on body-part phrasing (`gen_data.py --body`), which should fix both.
+
 ## Fast path: a small network in front of the LLM (Part 2, A3, 2026-11-27)
 
 **Abstract.** I trained a 134,549-parameter intent classifier ([python/fastpath/](../python/fastpath/)) that plans common one-step commands without the LLM. It takes a command only when the network is confident, the command has no "and", "then", "don't" or similar, and every slot parses. It took 21 of the 84 held-out commands, got all 21 right, and routes in 0.05 ms.

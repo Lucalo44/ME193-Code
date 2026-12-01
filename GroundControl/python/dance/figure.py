@@ -210,3 +210,35 @@ def figure_timeline(comp):
     for i, k in enumerate(out):
         k["i"] = i
     return out
+
+
+def _rests(lane):
+    bl = lane[2] if lane else None
+    return bl is None or (bl["move"] in STILL and not bl.get("fig"))
+
+
+def robot_track(blocks, beats, meter, waist_words=False):
+    """The one robot's pose per 16th: [(pose, leg_hit, arm_hit, mirror)]. The same poses the
+    single figure draws (legs from the legs lane, arms from the arms lane, the whole body from
+    whichever lane is dancing while the other rests), so the matrix shows what the robot does.
+    waist_words: the user asked for hips/waist/twist, so legs moves without a hip sway get one."""
+    n16 = beats * 4
+    legs_t = _track(blocks, "car", n16, meter)
+    arms_t = _track(blocks, "lego", n16, meter)
+    out, sway = [], 1
+    for g in range(n16):
+        car, lego = legs_t[g], arms_t[g]
+        p = dict(_solo_pose(car, lego))
+        leg_hit, arm_hit = bool(car and car[1]), bool(lego and lego[1])
+        # On the robot a resting part really rests (call and response, solos): the figure may
+        # let the dancing lane move the whole body, but motors that keep moving blur the exchange.
+        if _rests(car) and not _rests(lego) and not p["bow"]:
+            p.update(legs="stand", dx=0)
+        if _rests(lego) and not _rests(car) and not p["bow"]:
+            p["arms"] = "down"
+        if waist_words and leg_hit and p["dx"] == 0 and not p["bow"]:
+            sway = -sway                                    # a twist on every step
+        if waist_words and p["dx"] == 0 and not p["bow"]:
+            p["dx"] = sway
+        out.append((p, leg_hit, arm_hit, bool(lego and lego[2]["mode"] == "mirror")))
+    return out

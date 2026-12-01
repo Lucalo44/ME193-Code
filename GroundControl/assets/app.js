@@ -46,13 +46,14 @@
   const SEGS = ["system", "catalog", "rules", "examples", "command", "template"];
   $("seg-legend").innerHTML = SEGS.map((k) => `<span><i style="background:var(--seg-${k})"></i>${k}</span>`).join("") +
     `<span><i style="background:#1a2336;opacity:.4"></i>dimmed = reused from KV cache</span>`;
-  $("mode-legend").innerHTML = Duet.MODES.map((m) => `<span><i style="background:var(--m-${m})"></i>${m}</span>`).join("");
+  $("mode-legend").innerHTML = Duet.MODES.map((m) => `<span><i style="background:var(--m-${m})"></i>${Duet.MODE_NAMES[m] || m}</span>`).join("");
 
   const QUICK = [
     ["Assignment example", "Type Hi on the LED matrix and then send back on MQTT on topic luca message 'I am done'"],
     ["Info request", "what is your yaw? reply on luca"],
-    ["Duet", "do a 4 bar dance at 100 bpm, the lego bot mirrors you, then tell me 'bow complete' on luca"],
-    ["Call & response", "call and response dance at 90 bpm, the car spins and the lego claps, then tell me how in sync you were on luca"],
+    ["Legs + arms", "step with your legs and clap your arms in unison at 90 bpm, then tell me 'bow complete' on luca"],
+    ["Call & response", "dance call and response: your legs step, your arms clap, then tell me how in sync you were on luca"],
+    ["Waltz", "dance a waltz with big smooth moves"],
     ["Question", "what is 2+2?"],
     ["Trap", "don't turn left, turn right 90 degrees"],
     ["/status", "/status"],

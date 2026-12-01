@@ -45,6 +45,28 @@ def loop_count(text):
     return 0
 
 
+# The one robot (dance/body.py): words about the waist give every step a hip twist, and
+# words about how to move set the quality, over the style's default.
+_WAIST = re.compile(r"\b(hips?|waist|twist\w*|sway\w*|shimmy your|wiggle your|shake your|torso|belly)\b", re.I)
+_QUALITY = [(re.compile(r"\b(smooth\w*|flowing|gentl\w*|graceful\w*|soft\w*|slow and)\b", re.I), "smooth"),
+            (re.compile(r"\b(sharp\w*|robotic\w*|punch\w*|staccato|hard[- ]hitting|crisp\w*|stiff\w*)\b", re.I), "sharp"),
+            (re.compile(r"\b(bounc\w*|spring\w*|groov\w*|playful\w*|happy|energetic\w*)\b", re.I), "bouncy")]
+ROBOT_WORDS = {"unison": "legs, waist and arms together", "mirror": "arms mirroring the legs",
+               "call_response": "legs calling, arms answering", "canon": "arms a beat behind the legs",
+               "solo_car": "a legs solo", "solo_lego": "an arms solo"}
+
+
+def body_words(text, score):
+    """Fold the user's body and movement words into the score."""
+    if _WAIST.search(text or ""):
+        score["waist_words"] = True
+    for rx, q in _QUALITY:
+        if rx.search(text or ""):
+            score["quality"] = q
+            break
+    return score
+
+
 def _loop_note(ctx):
     n = loop_count(ctx.question)
     return "" if n == 1 else f", looping {n} times" if n else ", looping until STOP"
@@ -88,6 +110,7 @@ def dance(ctx, bpm, sections, where):
         else:
             score = {"bpm": bpm, "sections": sections}
         score["dancers"] = styles.dancers_for(ctx.question, where, profile["dancers"] if profile else 1)
+        body_words(ctx.question, score)
         remember(score, where, profile["name"] if profile else "dance")
         r = perform_looped(ctx, score, where)
     finally:
@@ -101,6 +124,10 @@ def dance(ctx, bpm, sections, where):
 DANCE_CATALOG_EXTRA = (f" mode: {'|'.join(MODES)}\n"
                        f" car: {'|'.join(CAR_MOVES)}\n"
                        f" lego: {'|'.join(LEGO_MOVES)}")
+# The same lists, named by body part, for the one robot (config.BODY_PROMPT).
+DANCE_CATALOG_BODY = (f" mode: {'|'.join(MODES)} (solo_car = legs only, solo_lego = arms only)\n"
+                      f" car (legs, on wheels): {'|'.join(CAR_MOVES)}\n"
+                      f" lego (arms): {'|'.join(LEGO_MOVES)}")
 
 
 @skill("dance_style", "dance in a named style (waltz, salsa, ballet, west african...), choreographed from Wikipedia; "
@@ -140,6 +167,7 @@ def dance_style(ctx, style, bars, bpm, where):
         why = (score.pop("why", "") or "").strip()
     meter = 3 if score.get("meter") == 3 else 4
     score["dancers"] = styles.dancers_for(ctx.question, where, profile["dancers"] if profile else 1)
+    body_words(ctx.question, score)
     remember(score, where, style)
     if why and not why.endswith((".", "!", "?")):          # cut at a sentence or clause, never mid-word
         cut = max(why.rfind(". "), why.rfind(", "), why.rfind("; "))
@@ -167,7 +195,7 @@ def dance_style(ctx, style, bars, bpm, where):
                  "solo_lego": "a solo for the right dancer"}
     duo = where == "matrix" and score["dancers"] == 2
     words = ((lambda m: DUO_WORDS[m]) if duo else (lambda m: FIGURE_WORDS[m]) if where == "matrix"
-             else (lambda m: m.replace("_", " ")))
+             else (lambda m: ROBOT_WORDS[m]))
     modes = ", ".join(dict.fromkeys(words(s["mode"]) for s in score["sections"]))
     source = (" (from the style library)" if profile else
               f" (from Wikipedia: {res['title']})" if res else
@@ -177,8 +205,11 @@ def dance_style(ctx, style, bars, bpm, where):
     loops = (f", looped {r['loops']} times" if r.get("looped") and r["loops"] > 1 else "")
     two = "two dancers " if duo else ""
     of = " of 3/4" if meter == 3 else ""
+    from dance.body import amplitude, quality_for
+    size = amplitude(score["bpm"], score.get("style"))
+    feel = f"{quality_for(score)} and {'big' if size >= 1.0 else 'medium' if size >= 0.8 else 'tight'}"
     text = (f"{style[:1].upper() + style[1:]}{on}: {r['beats'] // meter} bars{of} at {score['bpm']} bpm{loops}, "
-            f"{two}{modes}. "
+            f"{feel}, {two}{modes}. "
             + (why.rstrip(".") + ". " if why else "") + source.strip())
     topic = ctx.reply_to or config.TOPIC_REPLY
     ctx.publish(topic, text)

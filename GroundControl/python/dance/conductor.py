@@ -33,8 +33,8 @@ class Conductor:
                 print(f"[conductor] stop {p.name}: {e!r}", flush=True)
 
     def perform(self, score, cancel=None, build=None, where="robots", count_in=None):
-        """where: "robots" (car + LEGO, matrix flashes the downbeats), "matrix" (only the
-        stick figure on the LED matrix, no motors move), "all" (robots + figure)."""
+        """where: "robots" (the robot's legs, waist and arms; the matrix flashes the downbeats),
+        "matrix" (only the stick figure on the LED matrix, no motors move), "all" (both)."""
         cancel = cancel or threading.Event()
         if not self._lock.acquire(blocking=False):
             raise RuntimeError("already dancing")
@@ -45,12 +45,13 @@ class Conductor:
             timelines = dict(comp["timelines"])
             if where in ("matrix", "all"):
                 timelines["figure"] = figure_timeline(comp)
-                # the figure owns the matrix: drop the car lane's count-in/downbeat flashes
-                timelines["car"] = [k for k in timelines["car"] if k["action"] != "matrix"]
-            names = {"robots": ["car", "lego"], "matrix": ["figure"], "all": ["car", "lego", "figure"]}[where]
+                # the figure owns the matrix: drop the legs timeline's count-in/downbeat flashes
+                timelines["legs"] = [k for k in timelines["legs"] if k["action"] != "matrix"]
+            robot = ["legs", "waist", "arms"]
+            names = {"robots": robot, "matrix": ["figure"], "all": robot + ["figure"]}[where]
             active = {n: p for n, p in self.performers.items() if n in names and n in timelines}
             comp = {**comp, "timelines": {n: timelines[n] for n in active}, "where": where}
-            car = active.get("car")
+            car = active.get("legs")
             if car is not None and hasattr(car, "calibrate") and count_in != 0:   # once per loop, not every pass
                 car.calibrate()
             t_start = time.time() + PREP_S
@@ -108,7 +109,7 @@ class Conductor:
             for r in reps:
                 if r.get("motion") and r.get("t_actual") is not None:
                     by_beat.setdefault(r["beat"], {})[name] = r["t_actual"]
-        gaps = [abs(v["car"] - v["lego"]) * 1000 for v in by_beat.values() if "car" in v and "lego" in v]
+        gaps = [abs(v["legs"] - v["arms"]) * 1000 for v in by_beat.values() if "legs" in v and "arms" in v]
         n_expected = sum(len(t) for t in comp["timelines"].values())
         n_done = sum(len(r) for r in reports.values())
         return {

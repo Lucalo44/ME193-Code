@@ -24,7 +24,7 @@ import time
 
 import config
 
-MOTION = {"wheels", "pose", "run", "tank", "stop", "frame"}
+MOTION = {"wheels", "pose", "run", "tank", "stop", "frame", "waist"}
 
 
 def _wait_until(t, cancel):
@@ -151,6 +151,25 @@ class SimLegoPerformer(LocalPerformer):
 
     def state(self):
         return super().state() | {"arms": self.arms}
+
+
+class SimWaistPerformer(LocalPerformer):
+    """The waist motor, simulated until its hardware is wired (Part 2: motors come later).
+    Values it reports carry source "sim" (docs: honest values)."""
+    name, kind = "waist", "sim"
+    connected = True
+
+    def __init__(self, motor_ms=25.0, jitter_ms=6.0):
+        self.motor_ms, self.jitter_ms = motor_ms, jitter_ms
+        self.angle = 0
+
+    def _exec(self, kf, t_sent):
+        if kf["action"] == "waist":
+            self.angle = kf["params"]["angle"]
+        return t_sent + max(2.0, random.gauss(self.motor_ms, self.jitter_ms)) / 1000
+
+    def state(self):
+        return super().state() | {"angle": self.angle, "source": "sim"}
 
 
 def docker_host_gateway():

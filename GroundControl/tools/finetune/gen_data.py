@@ -383,7 +383,46 @@ DUO_MOVES_CAR = ["shimmy", "spin", "step", "wiggle"]
 DUO_MOVES_LEGO = ["wave", "clap", "pump", "point", "windmill"]
 
 
+# --body (v3): the one robot, told what each body part does. "car" = the legs (on wheels),
+# "lego" = the arms; the waist follows from the words in code (dance_skill.body_words).
+BODY = False
+LEGS_SAY = {"shimmy": ["shimmy", "shimmy on your wheels", "rock on your wheels", "shake your legs"],
+            "spin": ["spin", "spin on your wheels", "turn in circles", "spin around"],
+            "step": ["step", "step with your legs", "march", "step side to side"],
+            "wiggle": ["wiggle", "wiggle on your wheels", "wobble back and forth"]}
+ARMS_SAY = {"wave": ["wave your arms", "wave", "wave hello"], "clap": ["clap your hands", "clap", "clap along"],
+            "pump": ["pump your arms", "raise the roof", "pump your fists"], "point": ["point", "point your arm up"],
+            "windmill": ["windmill your arms", "spin your arms", "do windmills with your arms"]}
+ARMS_ING = {"wave": "waving", "clap": "clapping", "pump": "pumping", "point": "pointing", "windmill": "windmilling"}
+HIPS = ["", "", "", " and shake your hips", " and twist at the waist", ", swaying your hips"]
+
+
+def body_section():
+    mode = pick(["unison", "unison", "call_response", "canon", "mirror", "solo_car", "solo_lego"])
+    cm, lm = pick(DUO_MOVES_CAR), pick(DUO_MOVES_LEGO)
+    C, A, Ai = pick(LEGS_SAY[cm]), pick(ARMS_SAY[lm]), ARMS_ING[lm]
+    if mode == "unison":
+        t = pick([f"{A} while you {C}", f"{C} and {A} at the same time", f"{C} while your arms keep {Ai}",
+                  f"together: legs {cm}, arms {lm}"])
+    elif mode == "call_response":
+        t = pick([f"your legs {C}, then your arms answer by {Ai}", f"legs call with a {cm}, arms answer with a {lm}",
+                  f"take turns: {C}, then {A}"])
+    elif mode == "canon":
+        t = pick([f"{C}, with your arms {Ai} a beat behind", f"{C} and let your arms follow a beat later, {Ai}"])
+    elif mode == "mirror":
+        t = pick([f"{C} and mirror it with your arms, {Ai}", f"{C} while your arms mirror you, {Ai}"])
+    elif mode == "solo_car":
+        lm = "freeze"
+        t = pick([f"only your legs: {C}", f"keep your arms still and {C}", f"legs solo: {C}"])
+    else:
+        cm = "freeze"
+        t = pick([f"only move your arms: {A}", f"keep your legs still and {A}", f"arms only: {A}"])
+    return t + pick(HIPS), mode, cm, lm
+
+
 def duo_section():
+    if BODY and R.random() < 0.5:
+        return body_section()
     mode = pick(["unison", "unison", "call_response", "canon", "mirror", "solo_car", "solo_lego"])
     cm, lm = pick(DUO_MOVES_CAR), pick(DUO_MOVES_LEGO)
     car, lego = pick(CAR_NAMES), pick(LEGO_NAMES)
@@ -897,8 +936,15 @@ def main():
     ap.add_argument("--out", default=str(HERE / "data"))
     ap.add_argument("--val", type=float, default=0.05)
     ap.add_argument("--seed", type=int, default=193, help="other seeds make fresh data (the fast path's calibration set)")
+    ap.add_argument("--body", action="store_true", help="v3: the one robot (legs/waist/arms) prompt and phrasing")
     a = ap.parse_args()
     R.seed(a.seed)
+    global SYSTEM, BODY
+    if a.body:
+        import config as _config
+        _config.BODY_PROMPT = True
+        BODY = True
+        SYSTEM = P.system_prompt(60, "think")
     held = {c["text"].lower().strip() for f in ("commands.yaml", "dev.yaml")
             for c in yaml.safe_load(open(HERE.parent / "eval" / f))}
     # Also hold out near-duplicates (same words, different numbers or punctuation), so the

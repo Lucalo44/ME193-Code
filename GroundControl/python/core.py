@@ -22,8 +22,9 @@ from executor import Executor
 from introspect import SelfModel
 from lookup import Lookup, describe_apps_in_catalog, ground_app_questions
 from memory_store import Memory
+from websearch import WebSearch
 from wiki import Wiki
-from hal.performers import CarPerformer, LegoPerformer, MatrixFigurePerformer, SimLegoPerformer
+from hal.performers import CarPerformer, LegoPerformer, MatrixFigurePerformer, SimLegoPerformer, SimWaistPerformer
 from jobs import Job, JobQueue, QueueFull
 from mqtt_io import MqttIO
 from planner.llm_client import LlmClient, LlmError
@@ -74,7 +75,10 @@ class GroundControl:
         self.car = CarPerformer(hal, self.matrix)
         self.sim_lego = SimLegoPerformer()
         self.real_lego = LegoPerformer() if lego else None
-        self.performers = {"car": self.car, "lego": self.sim_lego, "figure": MatrixFigurePerformer(self.matrix)}
+        # One robot: legs = the wheel motors (car PWM), waist = one motor (simulated until wired),
+        # arms = the LEGO Double Motor (simulated until the BLE link is up).
+        self.performers = {"legs": self.car, "waist": SimWaistPerformer(), "arms": self.sim_lego,
+                           "figure": MatrixFigurePerformer(self.matrix)}
         self.conductor = Conductor(self.performers, emit=self.viz.emit, status=self.status)
         self.executor = Executor(self.make_ctx, emit=self.viz.emit, status=self.status)
         self.self_model = SelfModel(hal, self.status)
@@ -91,6 +95,7 @@ class GroundControl:
         self.app_names = describe_apps_in_catalog(self.lookup, patch=self.planner.style != "ft")
         self.memory = Memory()
         self.wiki = Wiki()
+        self.web = WebSearch()
         self.status.on_change(self._on_status)
         self.status.update(car={"connected": hal.connected, "left": 0, "right": 0},
                            imu=hal.imu(), lego={"connected": False, "state": "sim"})
@@ -263,7 +268,7 @@ class GroundControl:
                    self_model=self.self_model, lookup=self.lookup, memory=self.memory,
                    question=getattr(job, "replay_of", None) or job.text,
                    compose=lambda q, facts: self.planner.compose(q, facts, job_id=job.id, cancel=job.cancel),
-                   wiki=self.wiki,
+                   wiki=self.wiki, web=self.web,
                    choreograph=lambda style, extract, bars, bpm=0: self.planner.choreograph(
                        style, extract, bars, bpm, job_id=job.id, cancel=job.cancel))
 
@@ -400,11 +405,11 @@ class GroundControl:
             if not lego.connected:
                 ok = lego.connect()
                 if ok:
-                    self.performers["lego"] = lego
+                    self.performers["arms"] = lego
                     print(f"[lego] connected via {lego.host}:{lego.port}, BLE rtt {lego.latency_ms:.0f} ms",
                           flush=True)
                 else:
-                    self.performers["lego"] = self.sim_lego
+                    self.performers["arms"] = self.sim_lego
                 self.status.update(lego={"connected": ok, "state": "ble" if ok else "sim",
                                          "error": None if ok else lego.error,
                                          "rtt_ms": round(lego.latency_ms, 1) if ok else None})

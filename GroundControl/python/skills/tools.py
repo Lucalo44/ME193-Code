@@ -61,28 +61,76 @@ def memory(ctx, op, key, value):
 @skill("wikipedia", "look up facts on Wikipedia: people, places, history, science, products, anything you're unsure of",
        args={"query": Str(60)}, timeout_s=60)
 def wikipedia(ctx, query):
-    if ctx.wiki is None:
-        raise SkillError("Wikipedia isn't available")
-    try:
-        res = ctx.wiki.lookup(query)
-    except Exception as e:  # noqa: BLE001  no network shouldn't kill the job
-        res, err = None, e
-    else:
-        err = None
-    if res is None:
-        text = (f"I couldn't reach Wikipedia ({err})." if err
-                else f"I couldn't find a Wikipedia article about {query}.")
-        _reply(ctx, text)
-        return {"query": query, "text": text}
+    """Wikipedia first. When it has no article, or none of its sentences match the question,
+    a web search fills in (python/websearch.py). Either way the board's model writes the answer."""
+    if ctx.wiki is None and ctx.web is None:
+        raise SkillError("no fact source is available")
+    from wiki import best_relevance, select_facts
+    question = ctx.question or query
+    res, err = None, None
+    if ctx.wiki is not None:
+        try:
+            res = ctx.wiki.lookup(query)
+        except Exception as e:  # noqa: BLE001  no network shouldn't kill the job
+            err = e
     # The top few articles, not just one: the best match isn't always ranked first
     # ("capital of Peru" ranks "Capital punishment in Peru" above "Peru").
-    results = res.get("results") or [res]
-    from wiki import select_facts
-    facts = select_facts(ctx.question or query, results)     # the sentences that answer it, not just the first 280 chars
+    results = (res.get("results") or [res]) if res else []
+    source, facts = "Wikipedia", ""
+    if results and best_relevance(question, results) >= WEAK_MATCH:
+        facts = select_facts(question, results)
+    else:
+        web = _web(ctx, query)
+        if web:
+            source, results = web["provider"], web["results"]
+            facts = select_facts(question, results, source=source)
+        elif results:
+            facts = select_facts(question, results)             # weak, but better than nothing
+    if not facts:
+        text = (f"I couldn't reach Wikipedia or the web ({err})." if err
+                else f"I couldn't find anything about {query}.")
+        _reply(ctx, text)
+        return {"query": query, "text": text}
     text = ctx.compose(ctx.question, facts) if ctx.compose is not None and ctx.question else None
-    text = text or res["extract"].split(". ")[0].rstrip(".") + "."
-    if "wikipedia" not in text.lower():
-        text += " (source: Wikipedia)"
+    text = text or results[0]["extract"].split(". ")[0].rstrip(".") + "."
+    if source.lower() not in text.lower():
+        text += f" (source: {source})"
     _reply(ctx, text)
-    return {"query": query, "articles": [r["title"] for r in results], "urls": [r["url"] for r in results],
-            "text": text}
+    return {"query": query, "source": source, "articles": [r["title"] for r in results],
+            "urls": [r["url"] for r in results], "text": text}
+
+
+WEAK_MATCH = 2          # best sentence matches fewer than 2 question words: try the web
+
+
+def _web(ctx, query):
+    if ctx.web is None:
+        return None
+    try:
+        return ctx.web.search(query)
+    except Exception as e:  # noqa: BLE001
+        print(f"[web] {e!r}", flush=True)
+        return None
+
+
+@skill("web_search", "search the web for facts Wikipedia doesn't have", args={"query": Str(60)}, timeout_s=60)
+def web_search(ctx, query):
+    """Explicit web search. Hidden from the planner until a fine-tune is trained on it (v3);
+    until then it is reached through wikipedia()'s fallback."""
+    from wiki import select_facts
+    web = _web(ctx, query)
+    if not web:
+        text = f"I couldn't find anything on the web about {query}."
+        _reply(ctx, text)
+        return {"query": query, "text": text}
+    facts = select_facts(ctx.question or query, web["results"], source=web["provider"])
+    text = (ctx.compose(ctx.question, facts) if ctx.compose is not None and ctx.question else None) \
+        or web["results"][0]["extract"].split(". ")[0].rstrip(".") + "."
+    if web["provider"].lower() not in text.lower():
+        text += f" (source: {web['provider']})"
+    _reply(ctx, text)
+    return {"query": query, "source": web["provider"], "urls": [r["url"] for r in web["results"]], "text": text}
+
+
+from skills.registry import REGISTRY  # noqa: E402
+REGISTRY["web_search"].enabled = False      # not in the planner's catalog until v3 is trained on it

@@ -9,7 +9,7 @@ import json
 
 import config
 import skills
-from skills.dance_skill import DANCE_CATALOG_EXTRA
+from skills.dance_skill import DANCE_CATALOG_BODY, DANCE_CATALOG_EXTRA
 
 HEAD = ("You plan actions for a dancing robot car and its LEGO partner robot.\n"
         "Reply with ONE JSON plan. Skills:")
@@ -72,6 +72,12 @@ EXAMPLES_PARTS = [
 # ---- "think" style (the first version, plus the verb catalog) ----
 HEAD_THINK = ("You plan actions for a dancing robot car and its LEGO partner robot.\n"
               "Reply with ONE JSON plan. In think, name the skills you will use, in order. Skills:")
+# The one robot (wheels for legs, a waist motor, two arms). The fine-tuned v2 was trained on the
+# line above, so this one is used only when config.BODY_PROMPT is on: after an eval shows v2 keeps
+# its accuracy with it, or with a model trained on it (v3, tools/finetune/gen_data.py --body).
+HEAD_BODY = ("You plan actions for one dancing robot: wheels for legs, a motor at the waist, and two arms. "
+             "In a dance, car is what the legs do and lego is what the arms do.\n"
+             "Reply with ONE JSON plan. In think, name the skills you will use, in order. Skills:")
 
 RULES_THINK = [
     "Do only what is asked, in order.",
@@ -142,7 +148,10 @@ def _example_json(plan, think_chars, key="parts"):
 def segments(think_chars=60, style=None):
     """Ordered (kind, text) pieces of the fixed prefix, for the token-chip view."""
     head, rules_l, examples, key = STYLES[style or config.PLAN_STYLE]
-    catalog = skills.catalog_text(style or config.PLAN_STYLE) + "\n" + DANCE_CATALOG_EXTRA
+    if config.BODY_PROMPT and head is HEAD_THINK:
+        head = HEAD_BODY
+    catalog = skills.catalog_text(style or config.PLAN_STYLE) + "\n" + (DANCE_CATALOG_BODY if config.BODY_PROMPT
+                                                                        else DANCE_CATALOG_EXTRA)
     rules = "Rules:\n" + "\n".join(f"{i + 1}. {r}" for i, r in enumerate(rules_l))
     segs = [("system", head + "\n"), ("catalog", catalog + "\n"), ("rules", rules)]
     for c, p in examples:

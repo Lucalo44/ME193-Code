@@ -23,6 +23,7 @@ def gc(tmp_path):
     g.memory = Memory(tmp_path / "memory.json")            # never write memory.json into the repo
     from command_log import CommandLog
     g.command_log = CommandLog(tmp_path / "commands.jsonl")
+    g.web = None                                            # no real web searches from tests
     sent = []
     g.mqtt.on_publish_hook = lambda t, p: sent.append((t, p))
     g.sent = sent

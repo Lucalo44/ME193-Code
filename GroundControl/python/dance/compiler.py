@@ -1,4 +1,7 @@
-"""Dance score (what the LLM writes) -> one timeline per performer.
+"""Dance score (what the LLM writes) -> one timeline per motor group of the one robot.
+
+The robot has wheels for legs, a motor at the waist and two arms (dance/body.py). The score
+keeps the planner's field names: "car" is what the legs do, "lego" is what the arms do.
 
 Score:
   {"bpm": 100, "sections": [{"bars": 2, "mode": "mirror", "car": "shimmy", "lego": "wave"}, ...]}
@@ -11,7 +14,7 @@ Timeline keyframes carry both `beat` (relative to the first downbeat) and `t`
 seconds and the dashboard draws in beats.
 """
 import config
-from dance.moves import CAR_MOVES, LEGO_MOVES, MODES, Keyframe, car_move, lego_move
+from dance.moves import CAR_MOVES, LEGO_MOVES, MODES, Keyframe
 from dance.rhythm import valid as valid_rhythm
 
 BEATS_PER_BAR = 4          # the default meter
@@ -63,6 +66,12 @@ def normalize(score):
         norm["dancers"] = 2
     if score.get("style"):
         norm["style"] = str(score["style"])[:40]
+    if score.get("waist_words"):
+        norm["waist_words"] = True
+    if score.get("quality") in ("smooth", "sharp", "bouncy"):
+        norm["quality"] = score["quality"]
+    if score.get("feel"):
+        norm["feel"] = str(score["feel"])[:20]
     return norm
 
 
@@ -89,12 +98,13 @@ def compile_score(score, build=None, intensity=0.7, count_in=None):
                         bl[key] = s[key][lane]
             blocks.append(bl)
 
+        # Blocks say which move each lane does when; the motor keyframes come from the
+        # robot's pose stream below (dance/body.py). Lane "car" = the legs, "lego" = the arms:
+        # the names the planner writes.
         def C(name, st, beats, mirror=False):
-            car.extend(car_move(name, st, beats, intensity, mirror))
             block("car", name, st, beats, name == cm)
 
         def L(name, st, beats, mirror=False):
-            lego.extend(lego_move(name, st, beats, intensity, mirror, build))
             block("lego", name, st, beats, name == lm)
 
         if mode == "unison":
@@ -124,6 +134,17 @@ def compile_score(score, build=None, intensity=0.7, count_in=None):
         start += n
     total_beats = start
 
+    # The one robot: legs (wheels), waist and arms, all from the same pose stream as the figure.
+    from dance.body import quality_for, robot_timelines
+    from dance.figure import robot_track
+    track = robot_track(blocks, total_beats, meter, waist_words=bool(score.get("waist_words")))
+    quality = quality_for(score)
+    body = robot_timelines(track, spb, meter, bpm, style=score.get("style"), quality=quality)
+    legs = [Keyframe(b, a, p, "legs") for a, b, p in body["legs"]]
+    waist = [Keyframe(b, a, p, "waist") for a, b, p in body["waist"]]
+    arms = [Keyframe(b, a, p, "arms") for a, b, p in body["arms"]]
+    car, lego = legs, arms
+
     # Matrix: the count-in, a flash on every downbeat, a check at the end.
     mat = []
     for i in range(ci):
@@ -137,10 +158,8 @@ def compile_score(score, build=None, intensity=0.7, count_in=None):
     # Finish: everything home and still.
     car.append(Keyframe(total_beats, "wheels", {"l": 0, "r": 0}, "end"))
     car.append(Keyframe(total_beats, "matrix", {"icon": "check"}, "end"))
-    if build == "wheels":
-        lego.append(Keyframe(total_beats, "tank", {"l": 0, "r": 0}, "end"))
-    else:
-        lego.append(Keyframe(total_beats, "pose", {"a": 0, "b": 0, "speed": 50}, "end"))
+    lego.append(Keyframe(total_beats, "pose", {"a": 0, "b": 0, "speed": 50}, "end"))
+    waist.append(Keyframe(total_beats, "waist", {"angle": 0, "speed": 50}, "end"))
 
     def finish(kfs):
         kfs.sort(key=lambda k: (k.t, k.action != "matrix"))
@@ -153,11 +172,12 @@ def compile_score(score, build=None, intensity=0.7, count_in=None):
             out.append(d)
         return out
 
-    car_t, lego_t = finish(car), finish(lego)
+    legs_t, waist_t, arms_t = finish(car), finish(waist), finish(lego)
     seconds = (total_beats + ci) * spb
     if seconds > config.MAX_DANCE_S + 1e-6:
         raise ScoreError(f"dance too long: {seconds:.1f}s")
     return {"bpm": bpm, "spb": spb, "beats": total_beats, "count_in": ci, "meter": meter,
             "dancers": score.get("dancers", 1), "style": score.get("style"),
             "seconds": round(seconds, 3), "score": score, "blocks": blocks,
-            "timelines": {"car": car_t, "lego": lego_t}}
+            "quality": quality, "amplitude": body["amplitude"],
+            "timelines": {"legs": legs_t, "waist": waist_t, "arms": arms_t}}

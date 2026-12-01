@@ -22,12 +22,13 @@ Every command becomes one JSON plan: a short `think` naming the skills, then up 
    2. `lookup` for the time, date, weather and forecast, and what my other App Lab apps do.
    3. `memory` to save, recall and forget things ("remember my name is Luca").
    4. `self_report` for facts about the board itself: pins, I2C devices, RAM, disk, temperature.
-   5. `wikipedia` for everything else ("how tall is the Empire State Building?"). It reads the top three article intros, and a second short model call answers the exact question from them.
+   5. `wikipedia` for everything else ("how tall is the Empire State Building?"). It reads the top three article intros, and a second short model call answers the exact question from them. When Wikipedia has no article, or nothing in it matches the question, a web search fills in ([python/websearch.py](../python/websearch.py)). That's DuckDuckGo's keyless instant answers by default, or full results from the Brave Search API if a key is in `secrets.json`. The board's model still writes the answer.
 5. **Dances.** The model writes a short score, and deterministic code performs it:
-   1. Plain dances: "dance 4 bars at 100 bpm, the lego bot mirrors you". It picks the tempo, sections, a mode (unison, mirror, call and response, canon, solos) and a move for each robot.
-   2. Two performers told what to do: "the robot spins while the lego bot claps".
+   1. Plain dances: "dance 4 bars at 100 bpm, arms mirroring the legs". It picks the tempo, sections, a mode (unison, mirror, call and response, canon, a legs or arms solo) and a move for the legs and for the arms.
+   2. Body parts told what to do: "wave your arms while you shimmy", "your legs step, your arms clap", "shake your hips". The robot is one body: wheels for legs, a motor at the waist that twists, and two arms on the LEGO Double Motor. Words about the hips or waist add a twist to every step, and words like "smoothly" or "sharp" set how it moves.
    3. Named styles: "dance a waltz", "two breakdancers on the matrix at 120bpm". Twelve styles come from a built-in library with their own meter, tempo, rhythms and poses. Any other style is choreographed from its Wikipedia article.
-   4. Where: on the robots, as stick figures on the LED matrix (one or two dancers), or both.
+   4. Where: on the robot, as stick figures on the LED matrix (one or two dancers), or both. The robot and the figure dance the same poses, so the matrix shows what the robot is doing.
+   5. Expressive by style and tempo: each style has a movement quality (a waltz glides, the robot dance hits and stops, salsa bounces), and slower music gets bigger movement.
    5. Looping: "loop it", "3 times", "until I say stop".
    6. Reports afterwards: "then tell me how in sync you were on luca" fills in the measured sync error.
 6. **Refusing.** Gibberish gets no steps. So do unsafe requests and prompt injections, and negations are respected ("show a heart but don't send anything").
@@ -41,8 +42,9 @@ Every command becomes one JSON plan: a short `think` naming the skills, then up 
 5. **It's slow, and it's one model at a time.** About 21 s per command, with a p90 of 31 s. About 70% of that is writing the plan, at 2.2 tokens per second. While it plans one command, the next one waits (or cancels it). The warm-up is 4 s now, but a new model or a prompt change means one 3-minute cold warm-up before the cache is saved again. The board froze once during a warm-up and needed a power cycle.
 6. **It still makes mistakes.** On the held-out set, it turned "turn 180 degrees" (no direction) into -180, and heard "spin to times" (speech-to-text for "two times") as three. Both are now handled in code, before and after the model: see the normalizer and the turn rule below. For styles outside the library, it guessed polka is in 3/4 (it's 2/4).
 7. **The stick figures are tiny.** Each dancer is 5 LEDs wide and 8 tall, and the matrix fits at most two side by side.
-8. **Not yet verified on the motors.** Everything up to the motors is tested on the board. The car's wiring is still unconfirmed, and the LEGO bot runs simulated until the Double Motor is connected. So the 16th-note rhythms drive only the matrix figures for now, and the robots dance on the beat.
-9. **Limits on purpose.** Commands are capped at 300 characters, plans at 8 steps, the queue at 5 jobs, and dances at 60 s (5 minutes looped). A plan can only publish to `luca` or `ME193/q/luca/*`, never to a `/cmd` topic, because everything arrives on a public broker.
+8. **Not yet verified on the motors.** Everything up to the motors is tested on the board. The wheel motors' wiring is still unconfirmed, the waist motor isn't wired yet, and the arms run simulated until the Double Motor is connected. The dashboard marks every simulated part "(sim)". The motor timelines respect the limits I estimated (at most about 8 arm moves a second, clamped angles and speeds), but the real motors may need retuning.
+9. **Body words are new to the model.** v2 was trained on "the car" and "the LEGO bot". With the new wording in its prompt, it gets 7 of 8 body-phrased test commands right (it still turns "spin on your wheels while your arms point" into a plain spin). The v3 fine-tune is trained on body-part phrasing (`gen_data.py --body`).
+10. **Limits on purpose.** Commands are capped at 300 characters, plans at 8 steps, the queue at 5 jobs, and dances at 60 s (5 minutes looped). A plan can only publish to `luca` or `ME193/q/luca/*`, never to a `/cmd` topic, because everything arrives on a public broker.
 
 ## How it works
 
@@ -59,7 +61,12 @@ A command goes through seven stages. Only the fourth one is the model, and many 
    4. Turns follow one rule: positive is left, and a turn with no direction ("turn 180 degrees") goes left. The eval scores turns by final heading.
    5. A named style or "two dancers" in the user's own words wins over a generic dance plan. "Breakdancers" reaches the model as "break" + "d" + "ancers", and it once came back as a plain dance.
 6. **Execution** ([python/executor.py](../python/executor.py)). Each step runs with its own timeout, placeholders like `{imu.yaw}` and `{dance.max_sync_error_ms}` are filled in with live values, and a plan that sends nothing still replies "done".
-7. **Dancing** ([python/dance/](../python/dance/)). The compiler turns a score into keyframes per performer, with a count-in (4-3-2-1, or 3-2-1 for a waltz). The conductor gives every performer the same start time and measures how in sync they were. The matrix figures run on a 16th-note grid: a pose changes only on a rhythm hit, the figure flashes on the hit, and corner lights mark every beat.
+7. **Dancing** ([python/dance/](../python/dance/)). One pose stream drives both the robot and the matrix figure. [body.py](../python/dance/body.py) turns each pose into motor commands for the three parts. The legs get wheel pulses: a step is a pulse forward or back, a shimmy rocks in place, a kick pivots. The waist twists with the hip sway, and the arms get two angles. *How* each move travels comes from the style:
+   1. **Smooth** styles (waltz, ballet) glide through the whole beat at low motor speeds.
+   2. **Sharp** styles (robot, hip hop, tango) hit at full speed and hold.
+   3. **Bouncy** styles (salsa, swing, disco) go and come half back.
+
+   Tempo sets the size, about 1.15 at 60 bpm down to 0.6 at 160. A resting part really rests, so call and response reads as an exchange. The compiler turns a score into keyframes per motor group, with a count-in (4-3-2-1, or 3-2-1 for a waltz). The conductor gives every performer the same start time and measures how in sync they were. The matrix figures run on a 16th-note grid: a pose changes only on a rhythm hit, the figure flashes on the hit, and corner lights mark every beat.
 
 The dashboard shows all of this live: the prompt as token chips (dimmed where the cache saved the work), every token with its top-5 alternatives, the decisions where the model picked a skill or mode, and the dance on a beat grid.
 
@@ -93,6 +100,10 @@ With planning solved, the weak spot moved to the performance. Testing showed v2 
 4. A 3×2 head on each figure. With a 1-pixel head, raising the arms made the figure look headless.
 
 Alongside that came looping, a stop that understands "stop dancing", new commands that replace old ones, and "the previous dance".
+
+### One robot instead of two
+
+The hardware plan changed: one robot with wheels for legs, a motor at the waist and the LEGO Double Motor for the arms. That meant the dashboard draws one body with legs, waist and arms lanes, the conductor runs three motor groups, and the robot dances the same poses as the matrix figure, shaped by each style's quality and the tempo. Retraining the model takes a session on the Tufts cluster, so until then the planner keeps writing "car" and "lego", and code reads them as legs and arms. A one-line change to its prompt ("one dancing robot: wheels for legs, a motor at the waist, and two arms") taught v2 most of the new vocabulary without retraining: 7 of 8 body-phrased commands, up from 6.
 
 ### Part 2: measuring first, then the warm-up
 

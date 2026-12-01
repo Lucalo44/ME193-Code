@@ -26,6 +26,7 @@ class Ctx:
     question: str = ""                     # the user's command, for composed answers
     compose: callable = None              # (question, facts) -> str | None
     wiki: object = None                   # wiki.Wiki
+    web: object = None                    # websearch.WebSearch (Wikipedia's fallback)
     choreograph: callable = None          # (style, extract, bars) -> score dict | None
     reply_to: str = ""
     cancel: threading.Event = field(default_factory=threading.Event)

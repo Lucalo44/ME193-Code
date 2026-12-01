@@ -62,7 +62,7 @@ def test_dance_style_outside_the_library_is_grounded_and_performed(gc):
     gc.submit("dance an adowa")
     assert wait_for(lambda: any(p.startswith("Adowa: 4 bars at 126 bpm") for _, p in gc.sent), timeout=60)
     reply = next(p for _, p in gc.sent if p.startswith("Adowa"))
-    assert "call response" in reply and "from Wikipedia: African dance" in reply
+    assert "legs calling, arms answering" in reply and "from Wikipedia: African dance" in reply
     assert "gsrsearch=adowa+dance" in urls[0]
     assert gc.hal.left == 0 and gc.hal.right == 0           # finished and stopped
 
@@ -109,3 +109,31 @@ def test_stick_figure_ballet_at_user_tempo_on_matrix(gc):
     assert gc.hal.drive_log == []                                        # matrix only: no motors
     reply = next(p for _, p in gc.sent if p.startswith("Ballet on the LED matrix"))
     assert "arms and legs together" in reply and "from the style library" in reply and "car" not in reply.lower()
+
+
+def test_web_search_fills_in_when_wikipedia_has_nothing_relevant(gc):
+    from websearch import WebSearch
+    calls = []
+
+    def ddg(url, headers=None):
+        calls.append(url)
+        return {"Heading": "Ground Control robot", "AbstractURL": "https://example.org/gc",
+                "AbstractText": "Ground Control is a dancing robot. Its planner runs on an Arduino UNO Q board."}
+    gc.wiki = Wiki(fetch=lambda url: {"query": {"pages": []}})          # Wikipedia: no article
+    gc.web = WebSearch(fetch=ddg, key="")
+    gc.submit("what board does Ground Control run on?", plan={"steps": [
+        {"skill": "wikipedia", "args": {"query": "Ground Control robot"}}]})
+    assert wait_for(lambda: any("DuckDuckGo" in p for _, p in gc.sent), timeout=10)
+    assert calls and "api.duckduckgo.com" in calls[0] and "q=Ground+Control+robot" in calls[0]
+
+
+def test_brave_is_used_when_a_key_is_set():
+    from websearch import WebSearch
+    seen = {}
+
+    def brave(url, headers=None):
+        seen.update(url=url, headers=headers)
+        return {"web": {"results": [{"title": "T", "url": "u", "description": "The <b>answer</b> is 42."}]}}
+    r = WebSearch(fetch=brave, key="k123").search("meaning of life")
+    assert r["provider"] == "Brave Search" and r["results"][0]["extract"] == "The answer is 42."
+    assert seen["headers"]["X-Subscription-Token"] == "k123" and "api.search.brave.com" in seen["url"]

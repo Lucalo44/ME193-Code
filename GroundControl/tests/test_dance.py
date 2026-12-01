@@ -4,7 +4,7 @@ import time
 import config
 from dance.compiler import ScoreError, compile_score, normalize
 from dance.conductor import Conductor
-from hal.performers import CarPerformer, SimLegoPerformer
+from hal.performers import CarPerformer, SimLegoPerformer, SimWaistPerformer
 from hal.sim_hal import SimHal
 from skills.matrix import Matrix
 
@@ -19,23 +19,25 @@ def test_compile_durations_and_count_in():
     assert c["beats"] == 16
     spb = 0.6
     assert abs(c["seconds"] - (16 + config.COUNT_IN_BEATS) * spb) < 1e-6
-    digits = [k["params"]["digit"] for k in c["timelines"]["car"] if "digit" in k["params"]]
+    digits = [k["params"]["digit"] for k in c["timelines"]["legs"] if "digit" in k["params"]]
     assert digits == ["4", "3", "2", "1"]
-    assert c["timelines"]["car"][-1]["beat"] == 16
+    assert c["timelines"]["legs"][-1]["beat"] == 16
 
 
-def test_mirror_swaps_lego_arms():
+def test_mirror_swaps_the_arms():
     a = compile_score({"bpm": 100, "sections": [{"bars": 1, "mode": "unison", "car": "freeze", "lego": "wave"}]})
     b = compile_score({"bpm": 100, "sections": [{"bars": 1, "mode": "mirror", "car": "freeze", "lego": "wave"}]})
-    pa = next(k for k in a["timelines"]["lego"] if k["action"] == "pose")["params"]
-    pb = next(k for k in b["timelines"]["lego"] if k["action"] == "pose")["params"]
-    assert pa["a"] == pb["b"] and pa["b"] == pb["a"]
+    pa = next(k for k in a["timelines"]["arms"] if k["action"] == "pose")["params"]
+    pb = next(k for k in b["timelines"]["arms"] if k["action"] == "pose")["params"]
+    assert pa["a"] == pb["b"] and pa["b"] == pb["a"] and pa["a"] != pa["b"]
 
 
-def test_call_response_alternates():
-    c = compile_score({"bpm": 120, "sections": [{"bars": 1, "mode": "call_response", "car": "spin", "lego": "clap"}]})
-    lego_moves = [(k["beat"], k["move"]) for k in c["timelines"]["lego"]]
-    assert (0, "freeze") in lego_moves and any(b >= 2 and m == "clap" for b, m in lego_moves)
+def test_call_response_legs_call_arms_answer():
+    c = compile_score({"bpm": 120, "sections": [{"bars": 1, "mode": "call_response", "car": "step", "lego": "clap"}]})
+    moving_arms = [k["beat"] for k in c["timelines"]["arms"] if k["action"] == "pose" and (k["params"]["a"] or k["params"]["b"])]
+    moving_legs = [k["beat"] for k in c["timelines"]["legs"] if k["action"] == "wheels" and (k["params"]["l"] or k["params"]["r"])]
+    assert moving_arms and min(moving_arms) >= 2           # the arms answer on beats 3-4
+    assert moving_legs and min(moving_legs) < 2            # the legs call on beats 1-2
 
 
 def test_sixty_second_cap():
@@ -54,7 +56,8 @@ def test_bad_move_rejected():
 
 def test_conductor_sim_duet_in_sync():
     hal = SimHal(latency_ms=2)
-    perf = {"car": CarPerformer(hal, Matrix(hal)), "lego": SimLegoPerformer(ble_ms=20, jitter_ms=5, motor_ms=10)}
+    perf = {"legs": CarPerformer(hal, Matrix(hal)), "waist": SimWaistPerformer(),
+            "arms": SimLegoPerformer(ble_ms=20, jitter_ms=5, motor_ms=10)}
     c = Conductor(perf)
     r = c.perform({"bpm": 160, "sections": [{"bars": 1, "mode": "unison", "car": "shimmy", "lego": "pump"}]})
     assert r["completed"]
@@ -64,7 +67,7 @@ def test_conductor_sim_duet_in_sync():
 
 def test_conductor_stop_mid_dance():
     hal = SimHal(latency_ms=1)
-    c = Conductor({"car": CarPerformer(hal, Matrix(hal)), "lego": SimLegoPerformer()})
+    c = Conductor({"legs": CarPerformer(hal, Matrix(hal)), "waist": SimWaistPerformer(), "arms": SimLegoPerformer()})
     cancel = threading.Event()
     threading.Timer(1.2, cancel.set).start()
     t0 = time.time()
@@ -91,7 +94,8 @@ def test_matrix_only_dance_moves_no_motors():
     hal = SimHal(latency_ms=1)
     m = Matrix(hal)
     from hal.performers import MatrixFigurePerformer
-    c = Conductor({"car": CarPerformer(hal, m), "lego": SimLegoPerformer(), "figure": MatrixFigurePerformer(m)})
+    c = Conductor({"legs": CarPerformer(hal, m), "waist": SimWaistPerformer(), "arms": SimLegoPerformer(),
+                   "figure": MatrixFigurePerformer(m)})
     r = c.perform({"bpm": 160, "sections": [{"bars": 1, "mode": "unison", "car": "spin", "lego": "windmill"}]},
                   where="matrix")
     assert r["completed"] and r["where"] == "matrix"
@@ -103,10 +107,11 @@ def test_where_all_runs_robots_and_figure():
     hal = SimHal(latency_ms=1)
     m = Matrix(hal)
     from hal.performers import MatrixFigurePerformer
-    c = Conductor({"car": CarPerformer(hal, m), "lego": SimLegoPerformer(), "figure": MatrixFigurePerformer(m)})
+    c = Conductor({"legs": CarPerformer(hal, m), "waist": SimWaistPerformer(), "arms": SimLegoPerformer(),
+                   "figure": MatrixFigurePerformer(m)})
     r = c.perform({"bpm": 160, "sections": [{"bars": 1, "mode": "unison", "car": "shimmy", "lego": "wave"}]},
                   where="all")
-    assert r["performers"].keys() == {"car", "lego", "figure"} and hal.drive_log
+    assert r["performers"].keys() == {"legs", "waist", "arms", "figure"} and hal.drive_log
 
 
 # ---- style library, rhythms and two dancers (dance/styles.py, rhythm.py, figure.py)
@@ -146,7 +151,7 @@ def test_waltz_counts_in_three_and_lights_every_third_beat():
     from dance.styles import match, score_for
     comp = compile_score(score_for(match("waltz"), 2))
     assert comp["count_in"] == 3 and comp["beats"] == 6
-    downbeats = [k["beat"] for k in comp["timelines"]["car"] if k["move"] == "downbeat" and k["params"].get("icon")]
+    downbeats = [k["beat"] for k in comp["timelines"]["legs"] if k["move"] == "downbeat" and k["params"].get("icon")]
     assert downbeats == [0, 3]
     tl = figure_timeline(comp)
     corner = lambda k: k["params"]["frame"][5 * 13]             # the tall part of the beat light
