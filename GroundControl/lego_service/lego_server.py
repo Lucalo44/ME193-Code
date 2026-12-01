@@ -48,6 +48,8 @@ MOTION_WAIT_S = 0.4
 B_SIGN = int(os.environ.get("GC_LEGO_B_SIGN", "-1"))   # B arm mounted mirrored
 ZERO_A = int(os.environ.get("GC_LEGO_ZERO_A", "0"))    # absolute position of "arm down"
 ZERO_B = int(os.environ.get("GC_LEGO_ZERO_B", "0"))
+ZERO_W = int(os.environ.get("GC_LEGO_ZERO_W", "0"))    # absolute position of "waist facing front"
+W_SIGN = int(os.environ.get("GC_LEGO_W_SIGN", "1"))    # +1: positive angle = twist left
 ALLOWED_PEERS = tuple(os.environ.get("GC_LEGO_PEERS", "127.,172.").split(","))  # localhost + Docker bridges
 
 
@@ -56,7 +58,10 @@ def log(*a):
 
 
 class Lego:
-    def __init__(self):
+    """One LEGO device: the Double Motor (the arms: A left, B right) or a Single Motor (the waist)."""
+
+    def __init__(self, kind="double"):
+        self.kind = kind
         self.dev = None
         self.lock = threading.Lock()
         self.rtt_ms = 40.0
@@ -74,7 +79,8 @@ class Lego:
         colors = {"red": le.LEGO_COLOR_RED, "yellow": le.LEGO_COLOR_YELLOW, "blue": le.LEGO_COLOR_BLUE,
                   "green": le.LEGO_COLOR_GREEN, "purple": le.LEGO_COLOR_PURPLE,
                   "orange": le.LEGO_COLOR_ORANGE, "teal": le.LEGO_COLOR_TEAL, "white": le.LEGO_COLOR_WHITE}
-        dev = le.DoubleMotor()
+        dev = le.DoubleMotor() if self.kind == "double" else le.SingleMotor()
+        label = "Double Motor" if self.kind == "double" else "Single Motor"
         for attempt in range(5):
             try:
                 dev.connect(card_serial=card, card_color=colors.get(color, le.LEGO_COLOR_PURPLE),
@@ -88,9 +94,9 @@ class Lego:
                 break
         if dev.connected:
             self.dev, self.error = dev, None
-            log(f"BLE connected: Double Motor card {card} {color}")
+            log(f"BLE connected: {label} card {card} {color}")
             return True
-        self.error = self.error or f"no Double Motor with card {card} found (on? card tapped? not paired elsewhere?)"
+        self.error = self.error or f"no {label} with card {card} found (on? card tapped? not paired elsewhere?)"
         log("BLE connect failed:", self.error)
         return False
 
@@ -99,15 +105,18 @@ class Lego:
         with self.lock:
             for _ in range(n):
                 t = time.perf_counter()
-                self.dev.motor_set_speed(50, motor=le.MOTOR_BOTH, blocking=True)
+                self.dev.motor_set_speed(50, motor=self._all, blocking=True)
                 rtts.append((time.perf_counter() - t) * 1000)
         self.rtt_ms = statistics.median(rtts)
         log(f"calibrated: BLE rtt median {self.rtt_ms:.1f} ms (min {min(rtts):.0f}, max {max(rtts):.0f})")
         return self.rtt_ms
 
+    @property
+    def _all(self):
+        return le.MOTOR_BOTH if self.kind == "double" else 0
+
     def positions(self):
-        m = self.dev.motor
-        return [m[0].absolutePosition, m[1].absolutePosition]
+        return [m.absolutePosition for m in self.dev.motor]
 
     def execute(self, kf):
         """Issue one keyframe without waiting for the motion to finish."""
@@ -131,24 +140,27 @@ class Lego:
                 d.end_batch(blocking=False)
             elif a == "tank":
                 d.movement_move_tank(int(p["l"]), int(p["r"]), blocking=False)
+            elif a == "waist":
+                pw = (ZERO_W + W_SIGN * int(p["angle"])) % 360
+                d.motor_run_to_absolute_position(pw, speed=int(p.get("speed", 60)), blocking=False)
             elif a == "stop":
-                d.motor_stop(motor=le.MOTOR_BOTH, blocking=False)
+                d.motor_stop(motor=self._all, blocking=False)
 
     def stop(self):
         if self.ble:
             with self.lock:
                 try:
-                    self.dev.motor_stop(motor=le.MOTOR_BOTH, blocking=False)
+                    self.dev.motor_stop(motor=self._all, blocking=False)
                 except Exception as e:  # noqa: BLE001
                     log("stop failed:", repr(e))
 
     def state(self):
         if not self.ble:
             return {"ble": False, "error": self.error}
-        m, imu = self.dev.motor, self.dev.imu_device
+        m, imu = self.dev.motor, getattr(self.dev, "imu_device", None)
         return {"ble": True, "offset_ms": round(self.offset_ms, 1), "rtt_ms": round(self.rtt_ms, 1),
                 "motors": [{"abs": x.absolutePosition, "speed": x.speed, "state": x.motorState} for x in m],
-                "imu": {"yaw": imu.yaw, "pitch": imu.pitch, "roll": imu.roll}}
+                "imu": {"yaw": imu.yaw, "pitch": imu.pitch, "roll": imu.roll} if imu else None}
 
 
 class Player:
@@ -213,7 +225,7 @@ class Player:
                 log("execute failed:", repr(e))
                 continue
             t_act = None
-            if kf["action"] in ("pose", "run", "tank"):
+            if kf["action"] in ("pose", "run", "tank", "waist"):
                 t_act = self._motion_time(before, t_sent)
                 if t_act is not None:
                     motion_delays.append((t_act - t_sent) * 1000)
@@ -232,7 +244,9 @@ class Player:
         log(f"dance {dance_id} done: {len(reps)}/{len(kfs)} keyframes, new offset {self.lego.offset_ms:.0f} ms")
 
 
-LEGO = Lego()
+LEGO = Lego("double")       # the arms
+WAIST = Lego("single")      # the waist
+DEVICES = {"arms": LEGO, "waist": WAIST}
 
 
 def _sh(cmd, timeout=5):
@@ -410,7 +424,7 @@ class Handler(socketserver.StreamRequestHandler):
             log("refused peer", peer)
             return
         log("client", peer)
-        player = Player(LEGO, self.send)
+        players = {name: Player(dev, self.send) for name, dev in DEVICES.items()}
         for line in self.rfile:
             try:
                 req = json.loads(line)
@@ -418,27 +432,32 @@ class Handler(socketserver.StreamRequestHandler):
                 continue
             op, rid = req.get("op"), req.get("rid")
             try:
+                # "device": "arms" (the Double Motor, the default) or "waist" (a Single Motor)
+                dev_name = req.get("device", "arms") if req.get("device") in DEVICES else "arms"
+                dev, pl = DEVICES[dev_name], players[dev_name]
                 if op == "keepalive":
-                    player.keepalive()
+                    pl.keepalive()
                     continue
                 if op == "hello":
-                    out = {"ble": LEGO.ble, "device": "DoubleMotor"}
+                    out = {"ble": dev.ble, "device": "DoubleMotor" if dev.kind == "double" else "SingleMotor",
+                           "devices": {n: d.ble for n, d in DEVICES.items()}}
                 elif op == "connect_ble":
-                    ok = LEGO.ble or LEGO.connect(req.get("card", "0998"), req.get("color", "purple"))
-                    out = {"ble": ok, "error": LEGO.error}
+                    ok = dev.ble or dev.connect(req.get("card", "0998"), req.get("color", "purple"))
+                    out = {"ble": ok, "error": dev.error}
                 elif op == "calibrate":
-                    out = {"rtt_ms": LEGO.calibrate() if LEGO.ble else None}
+                    out = {"rtt_ms": dev.calibrate() if dev.ble else None}
                 elif op == "timeline":
-                    if not LEGO.ble:
+                    if not dev.ble:
                         out = {"ok": False, "error": "BLE not connected"}
                     else:
-                        player.start(req["dance_id"], float(req["t_start"]), req["keyframes"])
+                        pl.start(req["dance_id"], float(req["t_start"]), req["keyframes"])
                         out = {"ok": True}
                 elif op == "stop":
-                    player.stop_play()
+                    for p_ in players.values():           # stop means everything
+                        p_.stop_play()
                     out = {"ok": True}
                 elif op == "state":
-                    out = LEGO.state()
+                    out = dev.state()
                 elif op == "sysinfo":
                     out = sysinfo()
                 elif op == "apps":
@@ -465,7 +484,8 @@ class Handler(socketserver.StreamRequestHandler):
                 out = {"error": repr(e)}
             out["rid"] = rid
             self.send(out)
-        player.stop_play()
+        for p_ in players.values():
+            p_.stop_play()
         log("client gone; motors stopped")
 
 

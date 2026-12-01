@@ -193,9 +193,13 @@ class LegoPerformer(Performer):
     schedules it locally, measures motion from motor feedback, and reports
     back. The conductor only sends keepalives during the dance (the service
     stops the motors if they stop arriving: deadman 500 ms)."""
-    name, kind = "lego", "lego"
+    name, kind = "arms", "lego"
 
-    def __init__(self, host=None, port=None):
+    def __init__(self, host=None, port=None, device="arms", card=None, color=None):
+        """device: "arms" (the Double Motor) or "waist" (a Single Motor), each on its own LEGO card."""
+        self.device, self.name = device, device
+        self.card = card or (config.LEGO_CARD if device == "arms" else config.LEGO_WAIST_CARD)
+        self.color = color or (config.LEGO_CARD_COLOR if device == "arms" else config.LEGO_WAIST_COLOR)
         self.host = host or config.LEGO_HOST or docker_host_gateway()
         self.port = port or config.LEGO_PORT
         self.sock = None
@@ -218,8 +222,7 @@ class LegoPerformer(Performer):
             hello = self.request("hello", timeout=3)
             self.ble = bool(hello.get("ble"))
             if not self.ble:
-                r = self.request("connect_ble", card=config.LEGO_CARD,
-                                 color=config.LEGO_CARD_COLOR, timeout=25)
+                r = self.request("connect_ble", card=self.card, color=self.color, timeout=25)
                 self.ble = bool(r.get("ble"))
                 self.error = r.get("error")
             self.connected = self.ble
@@ -266,7 +269,7 @@ class LegoPerformer(Performer):
             rid = self._rid
             slot = {"event": threading.Event(), "data": None}
             self._pending[rid] = slot
-            self.sock.sendall((json.dumps({"op": op, "rid": rid, **kw}) + "\n").encode())
+            self.sock.sendall((json.dumps({"op": op, "rid": rid, "device": self.device, **kw}) + "\n").encode())
         try:
             if not slot["event"].wait(timeout):
                 raise TimeoutError(f"lego service: no reply to {op}")
@@ -277,7 +280,7 @@ class LegoPerformer(Performer):
     def send(self, op, **kw):
         if self.sock:
             with self._lock:
-                self.sock.sendall((json.dumps({"op": op, **kw}) + "\n").encode())
+                self.sock.sendall((json.dumps({"op": op, "device": self.device, **kw}) + "\n").encode())
 
     # ---- performer ----
     def play(self, timeline, t_start, cancel, on_kf=None):

@@ -65,6 +65,10 @@ LEGO_HOST = os.environ.get("GC_LEGO_HOST", "")      # "" = auto (bridge gateway)
 LEGO_PORT = int(os.environ.get("GC_LEGO_PORT", "8770"))
 LEGO_CARD = os.environ.get("GC_LEGO_CARD", "0998")
 LEGO_CARD_COLOR = os.environ.get("GC_LEGO_CARD_COLOR", "purple")
+# The waist: a LEGO Single Motor. Same card as the arms' Double Motor (purple 0998): the library
+# matches the device type too, so the card finds the Single Motor for the waist. "" = no waist motor.
+LEGO_WAIST_CARD = os.environ.get("GC_LEGO_WAIST_CARD", "0998")
+LEGO_WAIST_COLOR = os.environ.get("GC_LEGO_WAIST_COLOR", "purple")
 LEGO_BUILD = os.environ.get("GC_LEGO_BUILD", "arms")   # "arms" (A/B = two arms) or "wheels"
 
 # --- dance ----------------------------------------------------------------------

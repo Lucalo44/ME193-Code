@@ -74,10 +74,12 @@ class GroundControl:
                                fingerprint=self._model_fingerprint)
         self.car = CarPerformer(hal, self.matrix)
         self.sim_lego = SimLegoPerformer()
-        self.real_lego = LegoPerformer() if lego else None
+        self.real_lego = LegoPerformer(device="arms") if lego else None
+        self.sim_waist = SimWaistPerformer()
+        self.real_waist = LegoPerformer(device="waist") if lego and config.LEGO_WAIST_CARD else None
         # One robot: legs = the wheel motors (car PWM), waist = one motor (simulated until wired),
         # arms = the LEGO Double Motor (simulated until the BLE link is up).
-        self.performers = {"legs": self.car, "waist": SimWaistPerformer(), "arms": self.sim_lego,
+        self.performers = {"legs": self.car, "waist": self.sim_waist, "arms": self.sim_lego,
                            "figure": MatrixFigurePerformer(self.matrix)}
         self.conductor = Conductor(self.performers, emit=self.viz.emit, status=self.status)
         self.executor = Executor(self.make_ctx, emit=self.viz.emit, status=self.status)
@@ -109,6 +111,8 @@ class GroundControl:
             threading.Thread(target=target, daemon=True, name=name).start()
         if self.real_lego is not None:
             threading.Thread(target=self._lego_loop, daemon=True, name="lego").start()
+        if self.real_waist is not None:
+            threading.Thread(target=self._waist_loop, daemon=True, name="waist").start()
         if warm:
             threading.Thread(target=self._warm, daemon=True, name="warm").start()
             threading.Thread(target=self._supervise, daemon=True, name="supervise").start()
@@ -418,6 +422,21 @@ class GroundControl:
             st = lego.state()
             self.viz.emit("lego.state", st)
             self._stop.wait(1.0)
+
+    def _waist_loop(self):
+        """The waist's LEGO Single Motor: connect, fall back to the simulated waist while it's away."""
+        w = self.real_waist
+        while not self._stop.is_set():
+            if not w.connected:
+                ok = w.connect()
+                self.performers["waist"] = w if ok else self.sim_waist
+                self.status.update(waist={"connected": ok, "state": "ble" if ok else "sim",
+                                          "error": None if ok else w.error})
+                if ok:
+                    print(f"[waist] connected, BLE rtt {w.latency_ms:.0f} ms", flush=True)
+                self._stop.wait(5 if ok else 15)
+                continue
+            self._stop.wait(2.0)
 
     def _on_status(self, snap):
         self.mqtt.publish_status(snap)
