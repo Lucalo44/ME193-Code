@@ -2,6 +2,10 @@
 
 All numbers come from the real models on the board (llama.cpp in App Lab's runner), called from the laptop through `adb forward tcp:9999 tcp:9999`. Plans are scored, not executed. To reproduce, run `venv/bin/python tools/eval/run_eval.py [--model ...] [--style think|parts|ft] [--think 0] [--mode tools]`, then `tools/eval/make_table.py`.
 
+## v3 trained, not yet evaluated (2026-12-01)
+
+v3 is trained (`tools/finetune/README.md`, step 6): the one-robot prompt, body-part phrasing, and the v3-only skills (web search plus the Part B stubs), in 50 minutes on an A100. Its validation loss is 0.0191, the same as v2. It has not run on the board yet, so it isn't deployed. The next eval runs all 95 held-out commands (the original 84 plus 11 new `v3` ones) on v2 and v3 back to back. v3 replaces v2 only if it passes the regression gate. The GGUF's sha256 is `6c8b660f…591b484`.
+
 ## One robot in the prompt (2026-12-01)
 
 The hardware became one robot: wheels for legs, a motor at the waist, two arms on the LEGO Double Motor. The planner still writes `car` and `lego` (what v2 was trained on), and code reads them as legs and arms. One line of the prompt changed: "You plan actions for one dancing robot: wheels for legs, a motor at the waist, and two arms. In a dance, car is what the legs do and lego is what the arms do." The catalog also labels the move lists "legs, on wheels" and "arms".

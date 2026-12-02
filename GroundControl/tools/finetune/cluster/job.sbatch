@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH --job-name=gc-planner-v2
+#SBATCH --job-name=gc-planner
 #SBATCH --partition=gpu
 #SBATCH --gres=gpu:1
 #SBATCH --time=03:00:00
@@ -7,8 +7,9 @@
 #SBATCH --mem=48G
 #SBATCH --output=gc-ft-%j.out
 
-# LoRA fine-tune of Qwen3-1.7B (Ground Control planner v2), then merge and convert to GGUF.
-# Submit from ~/gc-ft:  sbatch job.sbatch     Watch:  tail -f gc-ft-<jobid>.out
+# LoRA fine-tune of Qwen3-1.7B (the Ground Control planner), then merge and convert to GGUF.
+# Submit from ~/gc-ft:  sbatch --export=ALL,V=v3,DATA=data_v3 job.sbatch     Watch:  tail -f gc-ft-<jobid>.out
+# V names the version (output gc-planner-$V-Q4_0.gguf); DATA is the folder with train/val.jsonl.
 # Resubmitting after a time limit or preemption resumes from the newest checkpoint.
 set -e
 cd "$SLURM_SUBMIT_DIR"
@@ -24,13 +25,15 @@ MEM=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -
 if [ "${MEM:-0}" -ge 40000 ]; then B=8; A=2; elif [ "${MEM:-0}" -ge 20000 ]; then B=4; A=4; else B=2; A=8; fi
 echo "batch $B x accumulation $A (effective 16)"
 
-python train_lora.py --data data --out gc-lora-v2 --batch $B --accum $A --save-steps 100
+V=${V:-v3}; DATA=${DATA:-data_v3}
+echo "version $V, data $DATA"
+python train_lora.py --data $DATA --out gc-lora-$V --batch $B --accum $A --save-steps 100
 
 echo "== GGUF $(date) =="
-python llama.cpp/convert_hf_to_gguf.py gc-lora-v2/merged --outtype f16 --outfile gc-planner-v2-f16.gguf
+python llama.cpp/convert_hf_to_gguf.py gc-lora-$V/merged --outtype f16 --outfile gc-planner-$V-f16.gguf
 if [ -x llama.cpp/build/bin/llama-quantize ]; then
-  llama.cpp/build/bin/llama-quantize gc-planner-v2-f16.gguf gc-planner-v2-Q4_0.gguf Q4_0
-  rm -f gc-planner-v2-f16.gguf
+  llama.cpp/build/bin/llama-quantize gc-planner-$V-f16.gguf gc-planner-$V-Q4_0.gguf Q4_0
+  rm -f gc-planner-$V-f16.gguf
 fi
-ls -lh gc-planner-v2-*.gguf
+ls -lh gc-planner-$V-*.gguf
 echo "== done $(date) =="

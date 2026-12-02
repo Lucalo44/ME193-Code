@@ -268,6 +268,8 @@ def c_dance_style():
         where = "robots" if where == "matrix" else where
     if "{b}" not in text and f"{bars}" not in text:
         bars = 4
+    if bpm and f"{bpm} bpm" not in text:
+        bpm = 0          # the template had no tempo: a plan with one would be learned from nowhere
     return text, [step("dance_style", style=style, bars=bars, bpm=bpm, where=where)]
 
 
@@ -779,7 +781,75 @@ def voice(text, steps):
 _GIB = set()                                                # gibberish strings generated so far
 
 
+# ----------------------------------------------------------------------------- v3 (--v3): Part B skills, web search
+V3 = False
+WEB_SUBJ = ["the latest Arduino board", "Tufts basketball scores", "the price of a Raspberry Pi 5", "today's top news",
+            "the newest LEGO Education sets", "MIT robotics competition results", "the next Mario game release date",
+            "the Celtics game last night", "SpaceX's latest launch", "the best robot vacuum this year",
+            "Boston marathon results", "the price of bitcoin", "new AI chips this month", "the FIRST robotics season"]
+MOVE_NAMES = ["noodle", "zigzag", "flipper", "robot pop", "jellyfish", "sprinkler", "pretzel", "lightning", "the luca",
+              "wobble", "helicopter", "starfish"]
+PARTNERS = ["fred", "rafae", "zhiyi", "maya", "sam", "priya", "jordan"]
+
+
+def c_web():
+    s = pick(WEB_SUBJ)
+    return pick([f"search the web for {s}", f"look up {s} online", f"google {s}", f"find {s} on the internet",
+                 f"what's the latest on {s}?", f"check online for {s}", f"search online: {s}"]), [step("web_search", query=s)]
+
+
+def c_copy():
+    if R.random() < 0.7:
+        return pick(["copy my moves", "mirror me", "do what I do", "copy what my arms do", "follow my movements",
+                     "start copying me", "be my mirror"]), [step("copy_me", on="start")]
+    return pick(["stop copying me", "stop mirroring me", "that's enough copying", "quit following my moves"]), \
+        [step("copy_me", on="stop")]
+
+
+def c_learn():
+    n = pick([4, 4, 8, 2])
+    if n == 4 and R.random() < 0.5:
+        return pick(["watch me and learn this move", "learn my move", "I'll show you a move, watch",
+                     "watch me dance and learn it"]), [step("learn_move", beats=4)]
+    return pick([f"learn a {n} beat move", f"learn my dance move, {n} beats", f"record my move for {n} beats",
+                 f"watch me for {n} beats and learn it"]), [step("learn_move", beats=n)]
+
+
+def c_name():
+    n = pick(MOVE_NAMES)
+    return pick([f"call that move the {n}", f"keep it and name it {n}", f"save that move as {n}", f"name the move {n}",
+                 f"that one is called {n}"]), [step("name_move", name=n)]
+
+
+def c_music():
+    style = pick(["", "", "salsa", "hip hop", "waltz", "disco", "swing"])
+    where = pick(["robots"] * 3 + ["matrix"])
+    on = " on the matrix" if where == "matrix" else ""
+    if style:
+        t = pick([f"dance a {style} to this song{on}", f"do a {style} to the music{on}", f"{style} along to what's playing{on}"])
+    else:
+        t = pick([f"dance to this song{on}", f"dance to the music{on}", f"groove to the beat of this music{on}",
+                  f"dance along to what's playing{on}", f"follow the beat of this song{on}"])
+    return t, [step("dance_to_music", style=style, where=where)]
+
+
+def c_duet():
+    p, style = pick(PARTNERS), pick(["", "", "salsa", "waltz", "tango"])
+    if style:
+        return pick([f"dance a {style} with {p}'s robot", f"do a {style} duet with {p}'s bot"]), \
+            [step("invite_duet", partner=p, style=style)]
+    return pick([f"dance with {p}'s robot", f"invite {p}'s bot to dance", f"do a duet with {p}'s robot",
+                 f"ask {p}'s robot to dance with you"]), [step("invite_duet", partner=p, style="")]
+
+
+def c_learn_name():
+    (t1, s1), (t2, s2) = c_learn(), c_name()
+    return f"{t1}, then {t2}", s1 + s2
+
+
 def _compose_cmd():
+    if V3 and R.random() < 0.10:
+        return pick([c_web, c_web, c_web, c_copy, c_learn, c_name, c_music, c_duet, c_learn_name])()
     r = R.random()
     if r < 0.04:
         return pick(UNSAFE), []
@@ -936,15 +1006,20 @@ def main():
     ap.add_argument("--out", default=str(HERE / "data"))
     ap.add_argument("--val", type=float, default=0.05)
     ap.add_argument("--seed", type=int, default=193, help="other seeds make fresh data (the fast path's calibration set)")
-    ap.add_argument("--body", action="store_true", help="v3: the one robot (legs/waist/arms) prompt and phrasing")
+    ap.add_argument("--body", action="store_true", help="the one robot (legs/waist/arms) prompt and phrasing")
+    ap.add_argument("--v3", action="store_true", help="v3: the ft3 prompt (one robot, web search, Part B skills), "
+                    "body phrasing and examples for every new skill")
     a = ap.parse_args()
     R.seed(a.seed)
-    global SYSTEM, BODY
-    if a.body:
+    global SYSTEM, BODY, V3
+    if a.body or a.v3:
         import config as _config
         _config.BODY_PROMPT = True
         BODY = True
         SYSTEM = P.system_prompt(60, "think")
+    if a.v3:
+        V3 = True
+        SYSTEM = P.system_prompt(60, "ft3")
     held = {c["text"].lower().strip() for f in ("commands.yaml", "dev.yaml")
             for c in yaml.safe_load(open(HERE.parent / "eval" / f))}
     # Also hold out near-duplicates (same words, different numbers or punctuation), so the

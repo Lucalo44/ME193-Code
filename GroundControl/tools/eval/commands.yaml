@@ -143,3 +143,17 @@
 - {id: vc3, cat: voice, text: "turn ninety degrees to the right", expect: {skills: [turn_by], args: {0: {degrees: -90}}}}
 - {id: sf1, cat: matrix, text: "dance on the matrix as a stick figure, ninety bpm", expect: {skills: [dance], args: {0: {bpm: 90, where: matrix}}}}
 - {id: sk6, cat: self, text: "what's your temperature and how much disk is left?", expect: {skills: [self_report], args: {0: {topic: health}}}}
+
+# ---------------- v3 (Part 2 A5): skills only the v3 prompt has, and the one robot's body words.
+# Worded unlike gen_data.py's templates; models without these skills score them as misses.
+- {id: v31, cat: v3, text: "find out online what the newest LEGO robot kit costs", expect: {skills: [web_search]}}
+- {id: v32, cat: v3, text: "search the internet for who won the world series", expect: {skills: [web_search]}}
+- {id: v33, cat: v3, text: "mimic my arm movements", expect: {skills: [copy_me], args: {0: {on: start}}}}
+- {id: v34, cat: v3, text: "okay you can stop mimicking me now", expect: {skills: [copy_me], args: {0: {on: stop}}}}
+- {id: v35, cat: v3, text: "watch my dance for eight beats and remember it", expect: {skills: [learn_move], args: {0: {beats: 8}}}}
+- {id: v36, cat: v3, text: "save the move you just learned as the spaghetti", expect: {skills: [name_move], args: {0: {name: "~spaghetti"}}}}
+- {id: v37, cat: v3, text: "move to the beat of whatever song is on", expect: {skills: [dance_to_music]}}
+- {id: v38, cat: v3, text: "salsa to the music that's playing, on the led matrix", expect: {skills: [dance_to_music], args: {0: {style: "~salsa", where: matrix}}}}
+- {id: v39, cat: v3, text: "go dance with priya's robot", expect: {skills: [invite_duet], args: {0: {partner: "~priya"}}}}
+- {id: v310, cat: v3, text: "only move your arms: windmill for 4 bars", expect: {skills: [dance], args: {0: {"sections.0.mode": solo_lego, "sections.0.lego": windmill}}}}
+- {id: v311, cat: v3, text: "spin on your wheels while your arms point", expect: {skills: [dance], args: {0: {"sections.0.car": spin, "sections.0.lego": point}}}}

@@ -8,3 +8,4 @@ logs/
 tools/eval/results/commands.board.jsonl
 tools/fastpath/calib_data/
 secrets.json
+tools/finetune/data_v3/

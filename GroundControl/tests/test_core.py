@@ -25,9 +25,13 @@ def test_schema_has_think_first_and_all_skills():
     s = plan_schema(60)
     assert list(s["properties"]) == ["parts", "steps"]
     names = [b["properties"]["skill"]["const"] for b in s["properties"]["steps"]["items"]["anyOf"]]
-    assert set(names) == set(REGISTRY) - {"read_imu", "dance_previous", "web_search"}   # read_imu: placeholders read on
+    from skills.registry import V3_ONLY
+    assert set(names) == set(REGISTRY) - {"read_imu", "dance_previous"} - V3_ONLY   # read_imu: placeholders read on
     # demand; dance_previous: called by code for "the previous dance", never chosen by the model;
-    # web_search: Wikipedia's fallback until a fine-tune is trained on it
+    # V3_ONLY: only the v3 prompt style shows them (web_search, Part B stubs)
+    s3 = plan_schema(60, style="ft3")
+    names3 = {b["properties"]["skill"]["const"] for b in s3["properties"]["steps"]["items"]["anyOf"]}
+    assert V3_ONLY <= names3 and "dance_previous" not in names3
     assert "parts" not in plan_schema(0)["properties"]
 
 

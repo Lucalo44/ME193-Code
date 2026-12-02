@@ -44,7 +44,10 @@ FT_MODEL = "custom/gc-planner-v2-Q4_0"     # App Lab names it after its folder: 
 def style_for(model):
     # Every fine-tuned planner (v1, v2, ...) was trained on the "ft" prompt; matching v1's
     # exact name alone sent v2 the few-shot prompt in its first eval.
-    if model == FT_MODEL or str(model).split("/")[-1].startswith("gc-planner"):
+    name = str(model).split("/")[-1]
+    if name.startswith("gc-planner-v3"):
+        return "ft3"                       # the one robot, web search, Part B skills
+    if model == FT_MODEL or name.startswith("gc-planner"):
         return "ft"
     return "think" if PLAN_STYLE == "ft" else PLAN_STYLE
 LLM_MAX_TOKENS = 220

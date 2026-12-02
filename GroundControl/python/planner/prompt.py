@@ -130,12 +130,25 @@ EXAMPLES_THINK = [
      {"think": "no skill for that", "steps": []}),
 ]
 
+# "ft3": the v3 fine-tune. The one robot (HEAD_BODY), web search, and the skills for features
+# that come later (skills/future.py), each with a rule line.
+RULES_V3 = RULES_THINK[:4] + [
+    "Facts about the world (people, places, history, science, products): wikipedia. News, recent events, prices or anything "
+    "Wikipedia won't have: web_search. Dancing in a named style (waltz, salsa, west african...): dance_style. Dancing to the "
+    "music or song that's playing: dance_to_music. Dances on the LED matrix (a stick figure): where matrix; robot and matrix "
+    "together: where all; otherwise where robots.",
+    "Copy or mirror my moves live: copy_me. Watch me, learn a move: learn_move. Keep it, call it a name: name_move. "
+    "Dance with someone else's robot: invite_duet.",
+    RULES_THINK[5],
+]
+
 # "ft": the fine-tuned planner. Same rules and skill list as "think" but no few-shot
 # examples: the model learned them in training (tools/finetune/gen_data.py uses
 # exactly system_prompt(60, "think") as its system message).
 STYLES = {"parts": (HEAD, RULES_PARTS, EXAMPLES_PARTS, "parts"),
           "think": (HEAD_THINK, RULES_THINK, EXAMPLES_THINK, "think"),
-          "ft": (HEAD_THINK, RULES_THINK, [], "think")}
+          "ft": (HEAD_THINK, RULES_THINK, [], "think"),
+          "ft3": (HEAD_BODY, RULES_V3, [], "think")}
 
 
 def _example_json(plan, think_chars, key="parts"):
@@ -150,7 +163,8 @@ def segments(think_chars=60, style=None):
     head, rules_l, examples, key = STYLES[style or config.PLAN_STYLE]
     if config.BODY_PROMPT and head is HEAD_THINK:
         head = HEAD_BODY
-    catalog = skills.catalog_text(style or config.PLAN_STYLE) + "\n" + (DANCE_CATALOG_BODY if config.BODY_PROMPT
+    body = config.BODY_PROMPT or style == "ft3"
+    catalog = skills.catalog_text(style or config.PLAN_STYLE) + "\n" + (DANCE_CATALOG_BODY if body
                                                                         else DANCE_CATALOG_EXTRA)
     rules = "Rules:\n" + "\n".join(f"{i + 1}. {r}" for i, r in enumerate(rules_l))
     segs = [("system", head + "\n"), ("catalog", catalog + "\n"), ("rules", rules)]

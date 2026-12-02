@@ -132,5 +132,4 @@ def web_search(ctx, query):
     return {"query": query, "source": web["provider"], "urls": [r["url"] for r in web["results"]], "text": text}
 
 
-from skills.registry import REGISTRY  # noqa: E402
-REGISTRY["web_search"].enabled = False      # not in the planner's catalog until v3 is trained on it
+# web_search is in the catalog only for the v3 style (skills/registry.py V3_ONLY).

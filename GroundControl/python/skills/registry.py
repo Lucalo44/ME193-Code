@@ -170,10 +170,22 @@ def skill(name, desc, args=None, ns=None, motor=False, timeout_s=15.0, sig=None,
 HIDDEN = {"parts": {"read_imu"}, "think": set()}
 
 
+# Skills only the v3 fine-tune knows (prompt style "ft3"): earlier models were never trained
+# on them, so their prompt and grammar stay exactly as before.
+V3_ONLY = {"web_search", "copy_me", "learn_move", "name_move", "dance_to_music", "invite_duet"}
+
+
 def enabled(style="parts"):
     """Skills the planner sees (catalog + grammar). All skills stay callable
     from hand-written plans."""
-    return [s for s in REGISTRY.values() if s.enabled and s.name not in HIDDEN.get(style, set())]
+    out = []
+    for s in REGISTRY.values():
+        if s.name in V3_ONLY:
+            if style == "ft3":
+                out.append(s)
+        elif s.enabled and s.name not in HIDDEN.get(style, set()):
+            out.append(s)
+    return out
 
 
 def catalog_text(style="parts"):
