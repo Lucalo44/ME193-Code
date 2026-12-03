@@ -29,7 +29,7 @@ QUEUE_CAP = 5
 # --- LLM ------------------------------------------------------------------------
 LLM_URL = os.environ.get("GC_LLM_URL", "http://llamacpp-models-runner:9999")
 LLM_MODEL = os.environ.get("GC_LLM_MODEL", "custom/gc-planner-v2-Q4_0")   # fine-tuned v2: 98% held-out (docs/EVAL.md)
-LLM_MODELS = ["custom/gc-planner-v2-Q4_0"]   # dashboard picker (v1 and the base Qwen3-1.7B were removed from the board)
+LLM_MODELS = ["custom/gc-planner-v2-Q4_0", "custom/gc-planner-v3-Q4_0"]   # dashboard picker: v2 (default), v3 (being evaluated)
 THINK_MAX_CHARS = int(os.environ.get("GC_THINK_CHARS", "60"))   # 0 = no think field
 MAX_STEPS = 8
 # "think": the model names the skills it will use in a short think, then writes steps
