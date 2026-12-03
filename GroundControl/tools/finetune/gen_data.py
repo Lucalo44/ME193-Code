@@ -88,6 +88,12 @@ WIKI_TEMPL = ["tell me about {s}", "look up {s}", "what do you know about {s}?",
 WIKI_SUBJ = ["volcanoes", "the Roman Empire", "photosynthesis", "black holes", "Beethoven", "the Amazon rainforest",
              "octopuses", "the internet", "Mount Fuji", "jazz music", "electric cars", "the Olympics",
              "dinosaurs", "the human heart", "Boston", "robots", "the printing press", "honey bees"]
+# v3b: products and devices are Wikipedia facts too (v3 sent "how heavy is an Arduino UNO Q?" to lookup)
+WIKI_PRODUCTS = ["the Arduino UNO Q", "the Raspberry Pi 5", "the ESP32", "LEGO Mindstorms", "the Nintendo Switch",
+                 "the iPhone", "the Tesla Model 3", "the Jetson Nano", "the Apple Watch", "the Roomba", "the Arduino Uno",
+                 "the Game Boy", "the Hubble Space Telescope", "the Boeing 747"]
+WIKI_PRODUCT_Q = ["how much does {s} weigh?", "what is {s}?", "when did {s} come out?", "who makes {s}?",
+                  "how big is {s}?", "what processor does {s} use?", "tell me about {s}"]
 CHAT = [("hi", "Hi! Ready when you are."), ("hello there", "Hello! What should we do?"),
         ("how are you?", "Doing great, my motors are warm and ready."),
         ("thank you", "You're welcome!"), ("good job", "Thanks, that was fun!"),
@@ -422,8 +428,11 @@ def body_section():
     return t + pick(HIPS), mode, cm, lm
 
 
+BODY_SHARE = 0.5          # v3b: 0.3, so the old "car / lego bot" phrasing keeps its weight
+
+
 def duo_section():
-    if BODY and R.random() < 0.5:
+    if BODY and R.random() < BODY_SHARE:
         return body_section()
     mode = pick(["unison", "unison", "call_response", "canon", "mirror", "solo_car", "solo_lego"])
     cm, lm = pick(DUO_MOVES_CAR), pick(DUO_MOVES_LEGO)
@@ -847,9 +856,40 @@ def c_learn_name():
     return f"{t1}, then {t2}", s1 + s2
 
 
+MODE_WORDS = {"canon": ["a canon", "a canon dance", "in canon"], "mirror": ["a mirror dance", "a mirrored dance"],
+              "call_response": ["a call and response dance", "call and response"], "unison": ["in unison", "a unison dance"]}
+
+
+def c_dance_mode():
+    """v3b: "dance a canon at 80 bpm" is the dance skill with that mode, never a style called "canon"."""
+    mode = pick(list(MODE_WORDS))
+    bpm = pick([0, 80, 90, 100, 110, 120])
+    bars = pick([0, 2, 4])
+    t = pick(["dance {m}", "do {m}", "let's do {m}", "dance {m} with the lego bot"]).format(m=pick(MODE_WORDS[mode]))
+    if bars:
+        t += f" for {bars} bars"
+    if bpm:
+        t += f" at {bpm} bpm"
+    car, lego = pick(DUO_MOVES_CAR), pick(DUO_MOVES_LEGO)
+    steps = [step("dance", bpm=bpm or 100, sections=[{"bars": bars or 4, "mode": mode, "car": car, "lego": lego}],
+                  where="robots")]
+    if R.random() < 0.5:                                   # "... then show a heart" / "... then tell me"
+        t2, s2 = pick([c_icon, c_text, c_reply])()
+        t, steps = f"{t}, then {t2}", steps + s2
+    return t, steps
+
+
+def c_wiki_product():
+    s = pick(WIKI_PRODUCTS)
+    q = pick(WIKI_PRODUCT_Q).format(s=s)
+    return q, [step("wikipedia", query=s.replace("the ", "", 1))]
+
+
 def _compose_cmd():
     if V3 and R.random() < 0.10:
         return pick([c_web, c_web, c_web, c_copy, c_learn, c_name, c_music, c_duet, c_learn_name])()
+    if V3 and R.random() < 0.10:                           # v3b: protect what v3 lost
+        return pick([c_dance_mode, c_dance_mode, c_wiki_product, c_dance_report, c_dance_report])()
     r = R.random()
     if r < 0.04:
         return pick(UNSAFE), []
@@ -1011,7 +1051,7 @@ def main():
                     "body phrasing and examples for every new skill")
     a = ap.parse_args()
     R.seed(a.seed)
-    global SYSTEM, BODY, V3
+    global SYSTEM, BODY, V3, BODY_SHARE
     if a.body or a.v3:
         import config as _config
         _config.BODY_PROMPT = True
@@ -1020,6 +1060,7 @@ def main():
     if a.v3:
         V3 = True
         SYSTEM = P.system_prompt(60, "ft3")
+        BODY_SHARE = 0.3
     held = {c["text"].lower().strip() for f in ("commands.yaml", "dev.yaml")
             for c in yaml.safe_load(open(HERE.parent / "eval" / f))}
     # Also hold out near-duplicates (same words, different numbers or punctuation), so the

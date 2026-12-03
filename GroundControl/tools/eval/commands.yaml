@@ -148,8 +148,8 @@
 # Worded unlike gen_data.py's templates; models without these skills score them as misses.
 - {id: v31, cat: v3, text: "find out online what the newest LEGO robot kit costs", expect: {skills: [web_search]}}
 - {id: v32, cat: v3, text: "search the internet for who won the world series", expect: {skills: [web_search]}}
-- {id: v33, cat: v3, text: "mimic my arm movements", expect: {skills: [copy_me], args: {0: {on: start}}}}
-- {id: v34, cat: v3, text: "okay you can stop mimicking me now", expect: {skills: [copy_me], args: {0: {on: stop}}}}
+- {id: v33, cat: v3, text: "mimic my arm movements", expect: {skills: [copy_me], args: {0: {"on": start}}}}
+- {id: v34, cat: v3, text: "okay you can stop mimicking me now", expect: {skills: [copy_me], args: {0: {"on": stop}}}}
 - {id: v35, cat: v3, text: "watch my dance for eight beats and remember it", expect: {skills: [learn_move], args: {0: {beats: 8}}}}
 - {id: v36, cat: v3, text: "save the move you just learned as the spaghetti", expect: {skills: [name_move], args: {0: {name: "~spaghetti"}}}}
 - {id: v37, cat: v3, text: "move to the beat of whatever song is on", expect: {skills: [dance_to_music]}}

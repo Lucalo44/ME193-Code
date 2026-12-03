@@ -2,7 +2,7 @@
 
 Ground Control's brain is a 1.7-billion-parameter language model running on the UNO Q itself, with no cloud and no laptop in the loop. I was honestly surprised how far it got. It started as a model that would type "Hi" and then forget the rest of the command, and two days later it plans every one of my 84 held-out commands correctly (98% from the model alone, 100% with two small pieces of code around it). It's still a small model on a 4 GB board, though, so this page is as much about what it can't do as what it can, and about how much of the "intelligence" is actually ordinary code standing around it.
 
-The model is Qwen3-1.7B with my own LoRA fine-tune (v2), quantized to 4-bit (Q4_0, about 1 GB). It runs in llama.cpp inside App Lab's model runner with a 2,048-token context. It reads a prompt at about 5 tokens per second and writes at about 2, so a typical command takes about 21 s from send to plan. After the very first boot, the warm-up takes 4 seconds, because the prompt cache is restored from disk.
+The model is Qwen3-1.7B with my own LoRA fine-tune (v3b), quantized to 4-bit (Q4_0, about 1 GB). It runs in llama.cpp inside App Lab's model runner with a 2,048-token context. It reads a prompt at about 5 tokens per second and writes at about 2, so a typical command takes about 21 s from send to plan. After the very first boot, the warm-up takes 4 seconds, because the prompt cache is restored from disk.
 
 ## What it can do
 
@@ -104,6 +104,10 @@ Alongside that came looping, a stop that understands "stop dancing", new command
 ### One robot instead of two
 
 The hardware plan changed: one robot with wheels for legs, a motor at the waist and the LEGO Double Motor for the arms. That meant the dashboard draws one body with legs, waist and arms lanes, the conductor runs three motor groups, and the robot dances the same poses as the matrix figure, shaped by each style's quality and the tempo. Retraining the model takes a session on the Tufts cluster, so until then the planner keeps writing "car" and "lego", and code reads them as legs and arms. A one-line change to its prompt ("one dancing robot: wheels for legs, a motor at the waist, and two arms") taught v2 most of the new vocabulary without retraining: 7 of 8 body-phrased commands, up from 6.
+
+### v3: teaching it the new robot
+
+v3 was trained on the one-robot prompt, body-part phrasing and the skills the later features need (web search, copy me, learn and name a move, dance to music, duets with other robots). It learned all of them, 10 of 11 new test commands, but it failed the regression gate. It lost three things v2 could do: a post-dance report, "dance a canon" (read as a style), and a fact question sent to the wrong skill. It was also 1.6 s slower because of its longer prompt. The fix was in the data, not the method. I wrote a shorter prompt with sharper rules, put back weight on the old phrasing, and added examples for exactly what it had lost. v3b ties v2 on the original 84 held-out commands, keeps 10 of 11 new ones, and is just as fast. It is the deployed model now.
 
 ### Part 2: measuring first, then the warm-up
 

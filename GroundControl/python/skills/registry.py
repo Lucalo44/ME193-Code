@@ -188,7 +188,30 @@ def enabled(style="parts"):
     return out
 
 
+# Short descriptions for the v3 prompt ("ft3"): the fine-tune learns what each skill means from
+# its training data, so long descriptions mostly cost prompt tokens (time on every cold start).
+FT3_DESC = {
+    "matrix_text": "text on the LED matrix", "matrix_icon": "picture on the LED matrix", "matrix_clear": "blank the matrix",
+    "mqtt_publish": "send a message on a topic", "answer": "answer in words", "self_report": "facts about yourself",
+    "wait": "pause", "lookup": "time, date, weather, forecast, your apps",
+    "compute": "exact math; letters in a word", "memory": "what the user tells you about themselves",
+    "wikipedia": "facts with a Wikipedia article: people, places, things, products, devices",
+    "web_search": "only news, scores, prices, recent events", "read_imu": "sets {imu.yaw} {imu.pitch} {imu.roll}",
+    "drive": "forward (speed > 0) or back", "turn_by": "left > 0, right < 0", "spin": "spin in place", "stop": "",
+    "dance": "sets {dance.max_sync_error_ms}", "dance_style": "a named style; bpm 0 = its own tempo",
+    "copy_me": "copy my moves live", "learn_move": "watch me, learn a move", "name_move": "name the move just learned",
+    "dance_to_music": "to the music playing; style can be empty", "invite_duet": "dance with someone's robot",
+}
+
+
 def catalog_text(style="parts"):
+    if style == "ft3":
+        out = []
+        for s in enabled(style):
+            sig = s.sig or ", ".join(t.sig(k) for k, t in s.args.items())
+            d = FT3_DESC.get(s.name, s.desc)
+            out.append(f"{s.name}({sig})" + (f" {d}" if d else ""))
+        return "\n".join(out)
     return "\n".join(s.catalog_line() for s in enabled(style))
 
 

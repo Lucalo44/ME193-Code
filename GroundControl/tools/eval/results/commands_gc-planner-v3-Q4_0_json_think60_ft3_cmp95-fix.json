@@ -1,0 +1,81 @@
+{
+ "summary": {
+  "set": "commands",
+  "model": "custom/gc-planner-v3-Q4_0",
+  "mode": "json",
+  "think": 60,
+  "style": "ft3",
+  "n": 2,
+  "accuracy": 1.0,
+  "did_nothing": 0,
+  "did_wrong": 0,
+  "mean_ms": 16374,
+  "p90_ms": 15935,
+  "by_cat": {
+   "v3": "2/2"
+  },
+  "when": "2026-12-03 11:46"
+ },
+ "rows": [
+  {
+   "id": "v33",
+   "cat": "v3",
+   "text": "mimic my arm movements",
+   "outcome": "correct",
+   "why": "",
+   "plan": {
+    "think": "copy_me",
+    "steps": [
+     {
+      "skill": "copy_me",
+      "args": {
+       "on": "start"
+      }
+     }
+    ]
+   },
+   "wall_ms": 15935,
+   "timings": {
+    "prefill_ms": 5781,
+    "prompt_n": 15,
+    "cache_n": 1121,
+    "decode_ms": 10042,
+    "predicted_n": 21,
+    "tok_s": 1.99,
+    "prefill_tok_s": 2.6,
+    "wall_ms": 15892,
+    "first_token_ms": 5841
+   }
+  },
+  {
+   "id": "v34",
+   "cat": "v3",
+   "text": "okay you can stop mimicking me now",
+   "outcome": "correct",
+   "why": "",
+   "plan": {
+    "think": "copy_me",
+    "steps": [
+     {
+      "skill": "copy_me",
+      "args": {
+       "on": "stop"
+      }
+     }
+    ]
+   },
+   "wall_ms": 16813,
+   "timings": {
+    "prefill_ms": 6494,
+    "prompt_n": 17,
+    "cache_n": 1121,
+    "decode_ms": 10221,
+    "predicted_n": 21,
+    "tok_s": 1.96,
+    "prefill_tok_s": 2.6,
+    "wall_ms": 16766,
+    "first_token_ms": 6550
+   }
+  }
+ ]
+}

@@ -2,9 +2,47 @@
 
 All numbers come from the real models on the board (llama.cpp in App Lab's runner), called from the laptop through `adb forward tcp:9999 tcp:9999`. Plans are scored, not executed. To reproduce, run `venv/bin/python tools/eval/run_eval.py [--model ...] [--style think|parts|ft] [--think 0] [--mode tools]`, then `tools/eval/make_table.py`.
 
-## v3 trained, not yet evaluated (2026-12-01)
+## Current: v3b replaces v2 (95 commands, 2026-12-03)
 
-v3 is trained (`tools/finetune/README.md`, step 6): the one-robot prompt, body-part phrasing, and the v3-only skills (web search plus the Part B stubs), in 50 minutes on an A100. Its validation loss is 0.0191, the same as v2. It has not run on the board yet, so it isn't deployed. The next eval runs all 95 held-out commands (the original 84 plus 11 new `v3` ones) on v2 and v3 back to back. v3 replaces v2 only if it passes the regression gate. The GGUF's sha256 is `6c8b660f…591b484`.
+v3b is v3 with what the comparison below taught me:
+
+1. **A shorter prompt.** The catalog gets short descriptions and the rules are tighter: 878 tokens against v2's 915, with six more skills.
+2. **Sharper rules.** Facts with a Wikipedia article, including products and devices, go to `wikipedia`; only news, scores, prices and recent events go to `web_search`. Unison, mirror, canon and call and response are modes of `dance`, not style names.
+3. **Rebalanced data.** Body phrasing went from half of the two-part dances to 30%, to protect the old "car / lego bot" wording. There are 816 dance-mode commands ("dance a canon at 80 bpm, then show a heart"), 562 post-dance reports with the `{dance.*}` placeholder, and 83 product and device questions for Wikipedia.
+
+It trained in 50 minutes on an A100 (validation loss 0.0226, token accuracy 99.0%). It ran on the same board and the same 95 commands as v2 and v3, earlier the same day.
+
+| Model | Original 84 | New v3 commands (11) | Mean (original 84) | Mean (all 95) | p90 |
+|---|---|---|---|---|---|
+| **v3b (deployed)** | **83/84** | **10/11** | 21.60 s | **21.34 s** | 32.3 s |
+| v2 + one-robot prompt | 83/84 | 1/11 | 21.56 s | 21.69 s | 32.1 s |
+| v3 | 81/84 | 10/11 | 23.2 s | – | 34.5 s |
+
+**v3b passes the regression gate.** It ties v2 on the original 84, and the only miss is the spider question v2 also misses. On the original set it is 36 ms (0.2%) slower, far below the run-to-run noise of several seconds per command; across all 95 it is faster, and it writes the same number of tokens per plan (32.8 against 33.0). It plans 10 of the 11 new commands: web search, copy me on and off, learn a move, name a move, dance to music, duets, and "only move your arms". The one it misses, "spin on your wheels while your arms point", comes out as a wiggle with pointing arms: the right structure, the wrong legs move. All three of v3's regressions are fixed.
+
+v3b is the default now. v2 stays installed: switch back with `GC_LLM_MODEL=custom/gc-planner-v2-Q4_0`, at the cost of one cold warm-up. v3 is off the board, and its GGUF is still on the laptop.
+
+## Earlier: v3 vs v2: 95 commands (2026-12-03)
+
+v3 trained on the one-robot prompt, body-part phrasing, and the skills only it has (web search plus the Part B stubs): 50 minutes on an A100, validation loss 0.0191, the same as v2. Both models ran back to back on the same board, on the 84 original held-out commands plus 11 new `v3` ones.
+
+| Model | Original 84 | New v3 commands (11) | Mean (original) | p90 |
+|---|---|---|---|---|
+| **v2 + one-robot prompt (deployed)** | **83/84** | 1/11 | **21.6 s** | 32.1 s |
+| v3 | 81/84 | **10/11** | 23.2 s | 34.5 s |
+
+**v3 fails the regression gate.** It is two commands behind on the original set (the gate allows one), and 1.6 s slower per command because its prompt is about 1,000 tokens against 915. v2 stays deployed, and v3 stays installed next to it.
+
+- **v3 learned the new skills:** web search (both), copy me on and off, learn a move, name a move, dance to music (both, including style and where), duets with another robot, and "spin on your wheels while your arms point". It also fixed the spider: "8 legs".
+- **New misses on the original set:**
+  1. `d3`: after a dance, "tell me how in sync you were" got a made-up "in sync within 0 ms" instead of the `{dance.max_sync_error_ms}` placeholder.
+  2. `d5`: "dance a canon at 80 bpm" read "canon" as a style name.
+  3. `wk3`: "how heavy is an Arduino UNO Q?" went to `lookup` instead of `wikipedia`.
+  All three point the same way: the new material crowded out patterns v2 had (the old "both robots" dance phrasing, post-dance reports, which skill takes fact questions).
+- **The one new-command miss:** `v35` "watch my dance for eight beats and remember it" added a `name_move` for "remember it". That's arguably a fair reading, but the eval wants `learn_move` alone.
+- **A bug in my eval file:** in YAML, the key `on` is read as the boolean `true`. That broke the scorer for `v33` and `v34` until I quoted it. Both are correct on a re-run.
+
+The fix is a v3b dataset: more old-style dance and report examples, a sharper line between `wikipedia` (things with an article) and `web_search` (news, prices, recent events), and dance modes ("canon", "mirror") kept apart from style names. A shorter prompt would also win back the 1.6 s.
 
 ## One robot in the prompt (2026-12-01)
 

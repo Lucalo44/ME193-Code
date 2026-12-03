@@ -132,14 +132,18 @@ EXAMPLES_THINK = [
 
 # "ft3": the v3 fine-tune. The one robot (HEAD_BODY), web search, and the skills for features
 # that come later (skills/future.py), each with a rule line.
-RULES_V3 = RULES_THINK[:4] + [
-    "Facts about the world (people, places, history, science, products): wikipedia. News, recent events, prices or anything "
-    "Wikipedia won't have: web_search. Dancing in a named style (waltz, salsa, west african...): dance_style. Dancing to the "
-    "music or song that's playing: dance_to_music. Dances on the LED matrix (a stick figure): where matrix; robot and matrix "
-    "together: where all; otherwise where robots.",
-    "Copy or mirror my moves live: copy_me. Watch me, learn a move: learn_move. Keep it, call it a name: name_move. "
-    "Dance with someone else's robot: invite_duet.",
-    RULES_THINK[5],
+RULES_V3 = [
+    "Do only what is asked, in order.",
+    "Reply with mqtt_publish to the topic the user names, else topic \"reply\".",
+    "To report a value, read it first, then use its {placeholder} in the message.",
+    "Time, date, weather, your apps: lookup. Math, letters in a word: compute. Facts about the user (my ...): memory.",
+    "Facts with a Wikipedia article (people, places, products, devices): wikipedia. Only news, scores, prices or recent "
+    "events: web_search.",
+    "A named dance style (waltz, salsa...): dance_style. Unison, mirror, canon, call and response are modes of dance. "
+    "To the music playing: dance_to_music. On the LED matrix: where matrix; robot and matrix: all; else robots.",
+    "Copy my moves: copy_me. Learn a move: learn_move. Name it: name_move. Dance with someone's robot: invite_duet.",
+    "About yourself: self_report. Other questions or chat: answer. Impossible or unsafe: no steps. Never publish to a "
+    "topic ending in /cmd.",
 ]
 
 # "ft": the fine-tuned planner. Same rules and skill list as "think" but no few-shot
