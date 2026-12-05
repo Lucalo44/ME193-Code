@@ -64,6 +64,18 @@ const Draw = (() => {
 
   const SEG_COLORS = { queue: "--cv-shade", prefill: "--seg-catalog", decode: "--accent", dance: "--m-canon" };
 
+  // Readable text on any fill: parse the color the canvas actually uses and pick dark or light ink.
+  const _probe = document.createElement("canvas").getContext("2d");
+  function inkFor(col) {
+    _probe.fillStyle = "#000"; _probe.fillStyle = col;          // normalizes any CSS color to #rrggbb / rgba()
+    const c = _probe.fillStyle;
+    let r, g, b;
+    if (c[0] === "#") { r = parseInt(c.slice(1, 3), 16); g = parseInt(c.slice(3, 5), 16); b = parseInt(c.slice(5, 7), 16); }
+    else { [r, g, b] = (c.match(/\d+(\.\d+)?/g) || [0, 0, 0]).map(Number); }
+    const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    return lum > 0.55 ? "#111" : "#fff";
+  }
+
   function gantt(canvas, jobs) {
     const { ctx, w, h } = fit(canvas);
     ctx.clearRect(0, 0, w, h);
@@ -86,9 +98,11 @@ const Draw = (() => {
       ctx.beginPath(); ctx.moveTo(sx(t), 0); ctx.lineTo(sx(t), h - 14); ctx.stroke();
       ctx.fillText(`${t}s`, sx(t) - 6, h - 2);
     }
+    canvas._hits = [];                                         // hover targets, in CSS pixels
     rows.forEach((j, r) => {
       const y = r * rh + 2;
       ctx.fillStyle = css("--text");
+      canvas._hits.push({ x0: 0, x1: left - 44, y0: y, y1: y + rh, job: j });   // the label: the whole job
       const label = (j.text || "").slice(0, 11) + ((j.text || "").length > 11 ? "…" : "");
       ctx.fillText(label, 4, y + rh * 0.65);
       (j.segments || []).forEach((s) => {
@@ -97,8 +111,9 @@ const Draw = (() => {
         ctx.fillStyle = col;
         const x0 = sx(s.t0), x1 = Math.max(sx(s.t1), x0 + 2);
         ctx.fillRect(x0, y + 2, x1 - x0, rh - 6);
+        canvas._hits.push({ x0, x1, y0: y + 2, y1: y + rh - 4, seg: s, job: j });
         if (x1 - x0 > 46) {
-          ctx.fillStyle = css("--cv-on-block");
+          ctx.fillStyle = inkFor(col);
           ctx.fillText(s.name, x0 + 3, y + rh * 0.62);
         }
       });

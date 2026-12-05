@@ -233,6 +233,36 @@
   });
   $("stream").addEventListener("mouseleave", () => $("popover").classList.add("hidden"));
 
+  // Latency chart: hover a bar segment (or a row's label) for what it was and how long it took.
+  const SEG_INFO = { queue: "waiting in the queue", prefill: "reading the prompt (prefill)",
+                     decode: "writing the plan (decode)", dance: "performing the dance" };
+  $("gantt").addEventListener("mousemove", (e) => {
+    const pop = $("popover"), hits = $("gantt")._hits || [];
+    const r = $("gantt").getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const h = hits.find((b) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1);
+    if (!h) { pop.classList.add("hidden"); return; }
+    const j = h.job, s = h.seg;
+    let body;
+    if (s) {
+      const dur = s.t1 - s.t0;
+      const extra = s.name === "decode" && j.tok_s ? `${j.tok_s} tok/s`
+        : s.name === "prefill" && j.prompt_n != null ? `${j.prompt_n} new tokens, ${j.cache_n ?? 0} reused from the cache` : "";
+      body = `<div><b>${esc(s.name)}</b> <span class="muted">${esc(SEG_INFO[s.name] || "running the skill")}</span></div>` +
+        `<div class="r"><span>${dur.toFixed(2)} s</span><span class="muted">${s.t0.toFixed(1)}–${s.t1.toFixed(1)} s</span></div>` +
+        (extra ? `<div class="muted">${esc(extra)}</div>` : "");
+    } else {
+      body = `<div><b>${(j.total_ms / 1000).toFixed(1)} s total</b></div>` +
+        (j.segments || []).map((g) => `<div class="r"><span>${esc(g.name)}</span><span>${(g.t1 - g.t0).toFixed(1)} s</span></div>`).join("");
+    }
+    pop.innerHTML = `<div class="muted">${esc(j.text || "")}</div>` + body +
+      (j.reply ? `<div class="muted">→ ${esc(String(j.reply).slice(0, 120))}</div>` : "");
+    pop.classList.remove("hidden");
+    const px = Math.min(window.innerWidth - pop.offsetWidth - 8, e.clientX + 14);
+    const py = Math.min(window.innerHeight - pop.offsetHeight - 8, e.clientY + 14);
+    pop.style.left = `${Math.max(8, px)}px`; pop.style.top = `${Math.max(8, py)}px`;
+  });
+  $("gantt").addEventListener("mouseleave", () => $("popover").classList.add("hidden"));
+
   function llmDone(d) {
     if (d.id !== S.jobId) return;
     if (!d.plan) {
