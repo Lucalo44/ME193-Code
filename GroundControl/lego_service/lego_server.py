@@ -45,11 +45,31 @@ PORT = 8770
 DEADMAN_S = 0.5
 MOTION_DEG = 3               # position change that counts as "motion started"
 MOTION_WAIT_S = 0.4
-B_SIGN = int(os.environ.get("GC_LEGO_B_SIGN", "-1"))   # B arm mounted mirrored
-ZERO_A = int(os.environ.get("GC_LEGO_ZERO_A", "0"))    # absolute position of "arm down"
-ZERO_B = int(os.environ.get("GC_LEGO_ZERO_B", "0"))
-ZERO_W = int(os.environ.get("GC_LEGO_ZERO_W", "0"))    # absolute position of "waist facing front"
-W_SIGN = int(os.environ.get("GC_LEGO_W_SIGN", "1"))    # +1: positive angle = twist left
+# Motor calibration: calibration.json next to this file (written by lego_calibrate.py, by hand),
+# then GC_LEGO_* environment variables, then these defaults.
+#   zero_a / zero_b  absolute position (0-359) of each arm hanging straight down
+#   a_sign / b_sign  +1 if the motor's position rises as that arm lifts, else -1
+#   zero_w / w_sign  waist facing front, and +1 if a positive angle twists left
+CAL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "calibration.json")
+
+
+def _cal(key, default):
+    try:
+        with open(CAL_FILE) as f:
+            v = json.load(f).get(key)
+        if v is not None:
+            return int(v)
+    except (OSError, ValueError):
+        pass
+    return int(os.environ.get("GC_LEGO_" + key.upper(), default))
+
+
+A_SIGN = _cal("a_sign", "1")
+B_SIGN = _cal("b_sign", "-1")    # B arm mounted mirrored
+ZERO_A = _cal("zero_a", "0")     # absolute position of "arm down"
+ZERO_B = _cal("zero_b", "0")
+ZERO_W = _cal("zero_w", "0")     # absolute position of "waist facing front"
+W_SIGN = _cal("w_sign", "1")     # +1: positive angle = twist left
 # Which Double Motor face points UP once mounted, so its yaw is the robot's heading:
 # top, front, right, bottom, back, left ("" = leave the motor's default).
 YAW_FACE = os.environ.get("GC_LEGO_YAW_FACE", "").strip().lower()
@@ -135,7 +155,7 @@ class Lego:
         d = self.dev
         with self.lock:
             if a == "pose":
-                pa = (ZERO_A + int(p["a"])) % 360
+                pa = (ZERO_A + A_SIGN * int(p["a"])) % 360
                 pb = (ZERO_B + B_SIGN * int(p["b"])) % 360
                 sp = int(p.get("speed", 60))
                 d.begin_batch()
@@ -144,7 +164,7 @@ class Lego:
                 d.end_batch(blocking=False)
             elif a == "run":
                 d.begin_batch()
-                for motor, v in ((le.MOTOR_LEFT, int(p["a"])), (le.MOTOR_RIGHT, B_SIGN * int(p["b"]))):
+                for motor, v in ((le.MOTOR_LEFT, A_SIGN * int(p["a"])), (le.MOTOR_RIGHT, B_SIGN * int(p["b"]))):
                     direction = (le.MOTOR_MOVE_DIRECTION_CLOCKWISE if v >= 0
                                  else le.MOTOR_MOVE_DIRECTION_COUNTERCLOCKWISE)
                     d.motor_run(direction=direction, motor=motor, speed=abs(v), blocking=False)

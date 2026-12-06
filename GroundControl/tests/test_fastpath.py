@@ -54,3 +54,12 @@ def test_politeness_is_not_a_clause():
     assert core_text("hey robot, what time is it, please?") == "what time is it"
     assert core_text("turn to the right now") == "turn to the right"
     assert words_to_digits("forty five degrees") == "45 degrees"
+
+
+def test_drive_percent_speed():
+    sp = lambda text: build("drive", text)[0]["args"]
+    assert sp("drive forward at 40 percent for 1 second") == {"speed": 40, "seconds": 1}
+    assert sp("drive backward at 25% for 2 seconds") == {"speed": -25, "seconds": 2}
+    assert sp("go forward at speed 3 for 4 seconds") == {"speed": 3, "seconds": 4}
+    assert sp("drive forward for 2 seconds") == {"speed": 60, "seconds": 2}
+    assert build("drive", "drive forward at 200 percent for 1 second") is None

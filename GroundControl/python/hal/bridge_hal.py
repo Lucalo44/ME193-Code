@@ -1,4 +1,5 @@
 """Real board: Bridge RPC to sketch/sketch.ino."""
+import config
 from hal import Hal
 
 
@@ -15,7 +16,7 @@ class BridgeHal(Hal):
         self.bridge.call("draw", bytes(frame))
 
     def _drive(self, left, right):
-        self.bridge.call("drive", left, right)
+        self.bridge.call("drive", config.WHEEL_SIGN_L * left, config.WHEEL_SIGN_R * right)   # as wired
 
     def _heartbeat(self):
         return int(self.bridge.call("heartbeat") or 0) == 1

@@ -58,6 +58,10 @@ LLM_TOP_K = 5
 SIM = os.environ.get("GC_SIM", "0") == "1"
 HEARTBEAT_S = 0.2
 WHEEL_MAX = 255                 # sketch's MAX_SPEED
+# Wheel direction as wired: -1 flips that wheel. Bench test 2026-12-06: both wheels ran
+# backwards on "forward" (left/right order correct), so both are flipped.
+WHEEL_SIGN_L = int(os.environ.get("GC_WHEEL_SIGN_L", "-1"))
+WHEEL_SIGN_R = int(os.environ.get("GC_WHEEL_SIGN_R", "-1"))
 CAR_DEADMAN_S = 0.6             # drive() refresh needed or the wheels stop
 
 # LEGO Double Motor: reached through lego_service/lego_server.py on the board HOST
@@ -70,7 +74,10 @@ LEGO_CARD = os.environ.get("GC_LEGO_CARD", "0998")
 LEGO_CARD_COLOR = os.environ.get("GC_LEGO_CARD_COLOR", "purple")
 # The waist: a LEGO Single Motor. Same card as the arms' Double Motor (purple 0998): the library
 # matches the device type too, so the card finds the Single Motor for the waist. "" = no waist motor.
-LEGO_WAIST_CARD = os.environ.get("GC_LEGO_WAIST_CARD", "0998")
+# Off for now (2026-12-06): the waist motor isn't on the robot, and scanning for it every 15 s
+# shares the Bluetooth radio with the arms. The waist lane still runs on the simulated waist
+# (dashboard, labelled "sim"). Set GC_LEGO_WAIST_CARD=0998 when it's mounted.
+LEGO_WAIST_CARD = os.environ.get("GC_LEGO_WAIST_CARD", "")
 LEGO_WAIST_COLOR = os.environ.get("GC_LEGO_WAIST_COLOR", "purple")
 LEGO_BUILD = os.environ.get("GC_LEGO_BUILD", "arms")   # "arms" (A/B = two arms) or "wheels"
 

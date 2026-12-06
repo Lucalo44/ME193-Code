@@ -46,8 +46,12 @@ def copy(board):
 
 def lego(board):
     kit.remote(board, f"mkdir -p {LEGO_REMOTE}")
-    kit.push(board, [str(APP_DIR / "lego_service" / "lego_server.py")], LEGO_REMOTE)
+    kit.push(board, [str(APP_DIR / "lego_service" / f) for f in ("lego_server.py", "lego_calibrate.py")], LEGO_REMOTE)
     kit.remote(board, "pkill -f 'gc-lego-venv/bin/python.*lego_server.py'; sleep 1", check=False)
+    # A killed service can leave BlueZ holding the motor's link, and a connected motor stops
+    # advertising, so the new service would never find it: drop any lingering LEGO links first.
+    kit.remote(board, "bluetoothctl devices Connected | grep -i motor | cut -d' ' -f2 "
+                      "| while read m; do bluetoothctl disconnect $m; done", check=False, timeout=20)
     # setsid + </dev/null so adb/ssh don't wait on the detached process
     kit.remote(board, f"cd {LEGO_REMOTE} && setsid nohup {LEGO_PY} -u lego_server.py "
                       f"< /dev/null > {LEGO_REMOTE}/lego.log 2>&1 &", check=False, timeout=20)

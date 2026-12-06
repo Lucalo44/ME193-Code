@@ -142,13 +142,19 @@ def b_drive(t, raw):
     fwd = re.search(r"\b(forward|forwards|ahead|straight)\b", t)
     if bool(back) == bool(fwd):
         return None
-    ns = [n for n in numbers(t) if 0 < n <= 5]
+    pct = re.search(r"\b(\d+)\s*(%|percent\b|pct\b)|\bspeed (?:of )?(\d+)\b", t)
+    t_sec = t[:pct.start()] + t[pct.end():] if pct else t      # the speed number isn't a duration
+    ns = [n for n in numbers(t_sec) if 0 < n <= 5]
     if len(ns) != 1 or not re.search(r"\b(s|sec|secs|second|seconds)\b", t):
         return None
     known_ly = {"slowly", "gently", "carefully", "quickly", "speedily", "only", "really", "early"}
     if any(w.endswith("ly") and w not in known_ly for w in re.findall(r"[a-z]+", t)):
         return None                                    # "quicly": a speed word we can't read
-    if re.search(r"\b(slow|slowly|gently|carefully|crawl)\b", t):
+    if pct:
+        sp = int(pct.group(1) or pct.group(3))
+        if not 0 < sp <= 100:
+            return None                                # "200 percent": let the planner refuse it
+    elif re.search(r"\b(slow|slowly|gently|carefully|crawl)\b", t):
         sp = 30
     elif re.search(r"\b(fast|quickly|full speed|speedily)\b", t):
         sp = 90
