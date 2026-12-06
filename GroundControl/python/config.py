@@ -77,10 +77,12 @@ LEGO_BUILD = os.environ.get("GC_LEGO_BUILD", "arms")   # "arms" (A/B = two arms)
 # Yaw from the LEGO Double Motor's built-in IMU (no Modulino on this robot). The motor rides the
 # torso, above the waist, so it reads the torso's heading; outside a dance the waist is centred
 # and that is the robot's heading. Sign/scale map its yaw onto ours (+ = counter-clockwise, deg).
-# Closed-loop turns stay off until the sign and units are checked on the real robot.
+# Checked by hand on 2026-12-06 (top face up): a ~90 deg left turn read +911, so the motor reports
+# tenths of a degree (scale 0.1) and left is already positive (sign +1).
+# Closed-loop turns stay off until they're tried on the wheels.
 LEGO_IMU = os.environ.get("GC_LEGO_IMU", "1") == "1"
 LEGO_IMU_YAW_SIGN = int(os.environ.get("GC_LEGO_IMU_YAW_SIGN", "1"))
-LEGO_IMU_SCALE = float(os.environ.get("GC_LEGO_IMU_SCALE", "1"))
+LEGO_IMU_SCALE = float(os.environ.get("GC_LEGO_IMU_SCALE", "0.1"))
 LEGO_IMU_CLOSED_LOOP = os.environ.get("GC_LEGO_IMU_CLOSED_LOOP", "0") == "1"
 
 # --- dance ----------------------------------------------------------------------
