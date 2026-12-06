@@ -50,6 +50,9 @@ ZERO_A = int(os.environ.get("GC_LEGO_ZERO_A", "0"))    # absolute position of "a
 ZERO_B = int(os.environ.get("GC_LEGO_ZERO_B", "0"))
 ZERO_W = int(os.environ.get("GC_LEGO_ZERO_W", "0"))    # absolute position of "waist facing front"
 W_SIGN = int(os.environ.get("GC_LEGO_W_SIGN", "1"))    # +1: positive angle = twist left
+# Which Double Motor face points UP once mounted, so its yaw is the robot's heading:
+# top, front, right, bottom, back, left ("" = leave the motor's default).
+YAW_FACE = os.environ.get("GC_LEGO_YAW_FACE", "").strip().lower()
 ALLOWED_PEERS = tuple(os.environ.get("GC_LEGO_PEERS", "127.,172.").split(","))  # localhost + Docker bridges
 
 
@@ -95,6 +98,14 @@ class Lego:
         if dev.connected:
             self.dev, self.error = dev, None
             log(f"BLE connected: {label} card {card} {color}")
+            faces = ("top", "front", "right", "bottom", "back", "left")
+            if self.kind == "double" and YAW_FACE in faces:
+                try:
+                    dev.imu_set_yaw_face(faces.index(YAW_FACE))
+                    dev.imu_reset_yaw_axis(0)
+                    log(f"IMU yaw face: {YAW_FACE}, yaw reset to 0")
+                except Exception as e:  # noqa: BLE001
+                    log("IMU yaw face failed:", repr(e))
             return True
         self.error = self.error or f"no {label} with card {card} found (on? card tapped? not paired elsewhere?)"
         log("BLE connect failed:", self.error)

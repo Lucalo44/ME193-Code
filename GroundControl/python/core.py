@@ -24,7 +24,7 @@ from lookup import Lookup, describe_apps_in_catalog, ground_app_questions
 from memory_store import Memory
 from websearch import WebSearch
 from wiki import Wiki
-from hal.performers import CarPerformer, LegoPerformer, MatrixFigurePerformer, SimLegoPerformer, SimWaistPerformer
+from hal.performers import CarPerformer, LegoPerformer, lego_imu, MatrixFigurePerformer, SimLegoPerformer, SimWaistPerformer
 from jobs import Job, JobQueue, QueueFull
 from mqtt_io import MqttIO
 from planner.llm_client import LlmClient, LlmError
@@ -272,7 +272,7 @@ class GroundControl:
                    self_model=self.self_model, lookup=self.lookup, memory=self.memory,
                    question=getattr(job, "replay_of", None) or job.text,
                    compose=lambda q, facts: self.planner.compose(q, facts, job_id=job.id, cancel=job.cancel),
-                   wiki=self.wiki, web=self.web,
+                   wiki=self.wiki, web=self.web, imu_source=self._lego_imu,
                    choreograph=lambda style, extract, bars, bpm=0: self.planner.choreograph(
                        style, extract, bars, bpm, job_id=job.id, cancel=job.cancel))
 
@@ -393,10 +393,23 @@ class GroundControl:
         if self.status.get("state") != "ESTOP":
             self.status.set_state("IDLE", f"Done: {reply[:60]}", last_reply=reply)
 
+    def _lego_imu(self):
+        """Yaw/pitch/roll from the Double Motor's IMU, or None (callers fall back to dead-reckoning)."""
+        lego = self.real_lego
+        if not (config.LEGO_IMU and lego is not None and lego.connected):
+            return None
+        try:
+            return lego_imu(lego.request("state", timeout=0.5), config.LEGO_IMU_YAW_SIGN, config.LEGO_IMU_SCALE)
+        except (OSError, TimeoutError):
+            return None
+
+    def imu(self):
+        return self._lego_imu() or self.hal.imu()
+
     # ---------------------------------------------------------------- background
     def _status_ticker(self):
         while not self._stop.wait(config.STATUS_PERIOD_S):
-            self.status.update(notify=False, imu=self.hal.imu(),
+            self.status.update(notify=False, imu=self.imu(),
                                car={"connected": self.hal.connected, "left": self.hal.left,
                                     "right": self.hal.right})
             snap = self.status.snapshot()

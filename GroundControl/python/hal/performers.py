@@ -16,6 +16,7 @@ kernel clock, so the LEGO service on the host and the conductor in the
 container agree on "now" to well under a millisecond.
 """
 import json
+import math
 import random
 import socket
 import statistics
@@ -170,6 +171,17 @@ class SimWaistPerformer(LocalPerformer):
 
     def state(self):
         return super().state() | {"angle": self.angle, "source": "sim"}
+
+
+def lego_imu(state, sign=1, scale=1.0):
+    """The LEGO service's state reply -> our IMU dict, or None if it has no IMU reading.
+    yaw: degrees, + = counter-clockwise, 0..360 like the HAL's."""
+    imu = (state or {}).get("imu") or {}
+    if imu.get("yaw") is None or math.isnan(float(imu["yaw"])):      # NaN until the first IMU notification
+        return None
+    f = lambda v: None if v is None or math.isnan(float(v)) else round(float(v) * scale, 1)
+    return {"yaw": round((float(imu["yaw"]) * scale * sign) % 360, 1), "pitch": f(imu.get("pitch")),
+            "roll": f(imu.get("roll")), "source": "lego-imu"}
 
 
 def docker_host_gateway():

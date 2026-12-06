@@ -3,6 +3,8 @@ the cancel flag while it runs, has a hard timeout (executor), and always stops
 the wheels in a finally."""
 import time
 
+import config
+
 from skills.context import SkillError
 from skills.registry import Int, Num, skill
 
@@ -10,6 +12,8 @@ TURN_SPEED = 170              # wheel PWM for open-loop turns
 OPEN_LOOP_DEG_PER_S = 180.0   # at TURN_SPEED; calibrate on the floor (docs/CALIBRATION)
 YAW_TOL = 3.0
 CLOSED_LOOP_SOURCES = {"sim", "imu", "modulino"}   # real sensors (and the simulator's truth)
+if config.LEGO_IMU_CLOSED_LOOP:
+    CLOSED_LOOP_SOURCES.add("lego-imu")            # only once its sign and units are verified
 
 
 def _unwrap(prev, new):

@@ -61,3 +61,18 @@ def test_requests_reach_the_right_device(monkeypatch):
     assert ask(op="stop", rid=4)["ok"] and arms.stopped >= 1 and waist.stopped >= 1   # stop means everything
     s.close()
     srv.shutdown()
+
+
+def test_lego_imu_conversion():
+    from hal.performers import lego_imu
+    assert lego_imu({"imu": None}) is None
+    assert lego_imu({"ble": False, "error": "x"}) is None
+    r = lego_imu({"imu": {"yaw": -30, "pitch": 2, "roll": -1}})
+    assert r == {"yaw": 330.0, "pitch": 2.0, "roll": -1.0, "source": "lego-imu"}
+    assert lego_imu({"imu": {"yaw": 30, "pitch": 0, "roll": 0}}, sign=-1)["yaw"] == 330.0
+    assert lego_imu({"imu": {"yaw": 450, "pitch": 0, "roll": 0}}, scale=0.1)["yaw"] == 45.0
+
+
+def test_lego_imu_nan_before_first_notification():
+    from hal.performers import lego_imu
+    assert lego_imu({"imu": {"yaw": float("nan"), "pitch": float("nan"), "roll": float("nan")}}) is None

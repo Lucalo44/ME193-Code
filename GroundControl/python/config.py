@@ -74,6 +74,15 @@ LEGO_WAIST_CARD = os.environ.get("GC_LEGO_WAIST_CARD", "0998")
 LEGO_WAIST_COLOR = os.environ.get("GC_LEGO_WAIST_COLOR", "purple")
 LEGO_BUILD = os.environ.get("GC_LEGO_BUILD", "arms")   # "arms" (A/B = two arms) or "wheels"
 
+# Yaw from the LEGO Double Motor's built-in IMU (no Modulino on this robot). The motor rides the
+# torso, above the waist, so it reads the torso's heading; outside a dance the waist is centred
+# and that is the robot's heading. Sign/scale map its yaw onto ours (+ = counter-clockwise, deg).
+# Closed-loop turns stay off until the sign and units are checked on the real robot.
+LEGO_IMU = os.environ.get("GC_LEGO_IMU", "1") == "1"
+LEGO_IMU_YAW_SIGN = int(os.environ.get("GC_LEGO_IMU_YAW_SIGN", "1"))
+LEGO_IMU_SCALE = float(os.environ.get("GC_LEGO_IMU_SCALE", "1"))
+LEGO_IMU_CLOSED_LOOP = os.environ.get("GC_LEGO_IMU_CLOSED_LOOP", "0") == "1"
+
 # --- dance ----------------------------------------------------------------------
 BPM_RANGE = (60, 160)
 MAX_SECTIONS = 4
