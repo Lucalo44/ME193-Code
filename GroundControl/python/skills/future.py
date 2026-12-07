@@ -3,6 +3,7 @@ arguments so the v3 fine-tune learns them once and Part B needs no v4 retrain. U
 feature is built, its skill answers "not available yet" through the normal executor.
 Only the v3 prompt style ("ft3") shows them to the planner (skills/registry.py V3_ONLY).
 """
+import config
 from skills.dance_skill import WHERE
 from skills.registry import Enum, Int, Str, skill
 
@@ -29,10 +30,15 @@ def name_move(ctx, name):
     return _not_yet(ctx, "Naming learned moves")
 
 
+# Built (the webcam mic, perception/ears.py). Registered here, unchanged, so the v3 prompt keeps
+# its catalog order byte for byte; the implementation is in skills/dance_skill.py.
 @skill("dance_to_music", "dance to the music that's playing now, following its beat (style can be empty)",
-       args={"style": Str(40), "where": WHERE})
+       args={"style": Str(40), "where": WHERE},
+       ns="dance", motor=True, timeout_s=config.MAX_LOOP_S + 120,
+       returns=["max_sync_error_ms", "mean_sync_error_ms", "completed"])
 def dance_to_music(ctx, style, where):
-    return _not_yet(ctx, "Dancing to live music")
+    from skills.dance_skill import dance_to_music as run
+    return run(ctx, style, where)
 
 
 @skill("invite_duet", "dance together with another person's robot", args={"partner": Str(20), "style": Str(40)})

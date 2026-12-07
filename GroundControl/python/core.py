@@ -32,7 +32,7 @@ from planner.planner import Planner
 from command_log import CommandLog
 from planner.normalize import normalize, turn_default_left
 from skills.context import Ctx
-from skills.dance_skill import LAST_DANCE, only_previous, refers_to_previous
+from skills.dance_skill import LAST_DANCE, ensure_song_dance, only_previous, refers_to_previous, song_plan
 from skills.matrix import Matrix
 from perception.budget import Budget, mode_for_state
 from status import Status
@@ -97,6 +97,10 @@ class GroundControl:
         self.app_names = describe_apps_in_catalog(self.lookup, patch=self.planner.style != "ft")
         self.memory = Memory()
         self.wiki = Wiki()
+        self.ears = None                                  # the webcam mic, opened when a dance listens
+        if config.EARS:
+            from perception.ears import Ears
+            self.ears = Ears(emit=self.viz.emit)
         self.web = WebSearch()
         self.status.on_change(self._on_status)
         self.status.update(car={"connected": hal.connected, "left": 0, "right": 0},
@@ -272,7 +276,7 @@ class GroundControl:
                    self_model=self.self_model, lookup=self.lookup, memory=self.memory,
                    question=getattr(job, "replay_of", None) or job.text,
                    compose=lambda q, facts: self.planner.compose(q, facts, job_id=job.id, cancel=job.cancel),
-                   wiki=self.wiki, web=self.web, imu_source=self._lego_imu,
+                   wiki=self.wiki, web=self.web, imu_source=self._lego_imu, ears=self.ears,
                    choreograph=lambda style, extract, bars, bpm=0: self.planner.choreograph(
                        style, extract, bars, bpm, job_id=job.id, cancel=job.cancel))
 
@@ -320,6 +324,11 @@ class GroundControl:
             self.viz.emit("llm.done", {"id": job.id, "plan": job.plan, "raw_text": "(the previous dance)",
                                        "timings": {}, "decisions": []})
             plan, info = job.plan, {}
+        elif job.plan is None and self.ears is not None and (sp := song_plan(job.text)) is not None:
+            # "dance salsa to this song": the style from the words, the tempo from the webcam mic
+            job.plan, plan, info = sp, sp, {}
+            self.viz.emit("llm.done", {"id": job.id, "plan": plan, "raw_text": "(dance to the song: no LLM needed)",
+                                       "timings": {}, "decisions": []})
         elif job.plan is not None:                      # hand-written plan: no LLM
             plan, info = job.plan, {}
             self.viz.emit("llm.done", {"id": job.id, "plan": plan, "raw_text": "(hand-written plan)",
@@ -340,6 +349,8 @@ class GroundControl:
                 plan, info = None, {"error": f"LLM unavailable: {e}"}
             if plan is not None and refers_to_previous(job.text):
                 plan = swap_in_previous(plan)
+            if plan is not None and self.ears is not None:
+                plan = ensure_song_dance(plan, job.text)
         if self.planner.last_tok_s:
             self.status.update(llm_tok_s=self.planner.last_tok_s)
         llm_t = info.get("timings") or {}

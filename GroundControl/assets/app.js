@@ -418,6 +418,14 @@
   socket.on("dance.timeline", Duet.start);
   socket.on("dance.kf", Duet.addKf);
   socket.on("dance.done", Duet.finish);
+  // Ears: each beat lock while a dance listens to the song (perception/ears.py)
+  socket.on("ears.lock", (e) => {
+    const el = $("ears");
+    const ok = e.steady && e.pulse >= 0.10;
+    el.hidden = false;
+    el.className = "pill ears " + (ok ? "locked" : "searching");
+    el.textContent = `♪ ${Math.round(e.bpm)} bpm · pulse ${e.pulse.toFixed(2)}${ok ? " · locked" : " · listening"}`;
+  });
   socket.on("drive", Duet.setLive);
   socket.on("llm.warm", (w) => {
     $("doing").textContent = w.restored ? `model ready: cache ${w.cache_note}`

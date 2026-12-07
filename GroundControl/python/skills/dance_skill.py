@@ -72,13 +72,156 @@ def _loop_note(ctx):
     return "" if n == 1 else f", looping {n} times" if n else ", looping until STOP"
 
 
-def perform_looped(ctx, score, where):
+# ---- dancing to the song that's playing. Like looping, this is read from the user's words:
+# "dance salsa to this song" reaches the planner as a plain dance_style, and the webcam's mic
+# (perception/ears.py) supplies the tempo and the beat phase. The style keeps its moves, feel
+# and sections; the song sets when they happen.
+_SONG = re.compile(r"\b(this|that|the|my|current) (song|music|track|tune|record)\b|\bto (the )?music\b|"
+                   r"\blisten\w*\b|\b(what'?s|whatever'?s|what is) playing\b|\bdance along\b|"
+                   r"\b(to|on) the beat\b", re.I)
+SONG_STYLES = re.compile(r"^\s*(the |this |that |my )?(song|music|track|tune|beat|record|freestyle)s?\s*$", re.I)
+
+
+def wants_song(text):
+    return bool(_SONG.search(text or ""))
+
+
+_MOVE = re.compile(r"\b(danc\w*|groov\w*|bop\w*|boogie|bust a move|move to|jam\w* (out )?to|do (a|the)\b)", re.I)
+_CHAIN = re.compile(r"\b(then|after(wards)?|tell|send|reply|publish|report|say|type|write|show)\b|[;]", re.I)
+# A style outside the library, named in the words: "in a bollywood style", "a polka dance",
+# "dance a polka to this song", "do the hokey pokey to the music".
+_STYLE_NAMED = [
+    re.compile(r"\b(?:in an?|like an?|do an?|do the|an?)\s+([a-z-]+(?:\s+[a-z-]+)?)\s+(?:style|dance|dancer)\b", re.I),
+    re.compile(r"\b(?:dance|do)\s+(?:a|an|the|some)\s+([a-z-]+(?:\s+[a-z-]+)?)\s+(?:to|on|along)\b", re.I),
+]
+_NOT_A_STYLE = {"little", "bit", "little bit", "dance", "song", "happy", "fun", "cool", "quick", "short", "long", "new"}
+
+
+def style_in(text):
+    """-> the style the words name: a library name, another style's name, or "" for none."""
+    profile = styles.match_text(text)
+    if profile:
+        return profile["name"]
+    for rx in _STYLE_NAMED:
+        m = rx.search(text or "")
+        if m and m.group(1).lower() not in _NOT_A_STYLE:
+            return m.group(1).lower()
+    return ""
+
+
+def song_plan(text):
+    """A single-clause "dance to this song" command -> a dance_to_music plan, with no LLM and no
+    fast-path classifier (which never saw song words: it read "do a waltz to this song" as
+    stop, and the planner returned nothing for "listen to the music and do a bollywood dance").
+    Compound commands ("... then tell me how in sync you were") go to the planner; their dance
+    still listens, because the song words are still in the question."""
+    t = (text or "").strip()
+    style = style_in(t)
+    if not (wants_song(t) and (_MOVE.search(t) or style)) or _CHAIN.search(t):
+        return None
+    where = ("all" if re.search(r"\b(robots and (the )?(led )?matrix|everything|everywhere|both)\b", t, re.I) else
+             "matrix" if re.search(r"\b(matrix|leds?|stick figure|screen|display)\b", t, re.I) else "robots")
+    return {"think": "dance to the song", "steps": [{"skill": "dance_to_music", "args": {
+        "style": style, "where": where}}]}
+
+
+DANCE_SKILLS = {"dance", "dance_style", "dance_to_music", "dance_previous"}
+
+
+def ensure_song_dance(plan, text):
+    """The planner sometimes drops the dance from a compound song command ("show a heart and
+    then dance to the music" came back as just the heart). If the words ask to dance to the
+    music and the plan has no dance step, add one at the end, where "and then" puts it."""
+    if not plan or not (wants_song(text) and (_MOVE.search(text or "") or style_in(text))):
+        return plan
+    steps = plan.get("steps") or []
+    if any(st.get("skill") in DANCE_SKILLS for st in steps):
+        return plan
+    t = text or ""
+    where = ("all" if re.search(r"\b(robots and (the )?(led )?matrix|everything|everywhere|both)\b", t, re.I) else
+             "matrix" if re.search(r"\b(matrix|leds?|stick figure|screen|display)\b", t, re.I) else "robots")
+    return {**plan, "steps": steps + [{"skill": "dance_to_music", "args": {"style": style_in(t), "where": where}}]}
+
+
+def song_bars(text):
+    """Bars for a song dance: from the words ("for 2 bars"), else the longest phrase (8)."""
+    m = re.search(r"\b(\d)[ -]?bars?\b", text or "")
+    return int(m.group(1)) if m and 1 <= int(m.group(1)) <= 8 else 8
+
+
+def start_listening(ctx, force=False):
+    """Open the mic as early as possible, so the ears fill while the LLM choreographs."""
+    if ctx.ears is None or not (force or wants_song(ctx.question)):
+        return False
+    return ctx.ears.start()
+
+
+def listen(ctx):
+    """-> a beat Lock from the webcam mic, or None."""
+    prev_doing = ctx.status.get("doing")
+    ctx.status.set_state("DANCING", "Listening to the song for its beat")
+    try:
+        return ctx.ears.lock(cancel=ctx.cancel)
+    finally:
+        ctx.status.update(doing=prev_doing)
+
+
+def style_for_tempo(bpm):
+    """"Dance to this song" with no style: the solo dance-floor style whose own tempo is nearest
+    the song's (up to an octave), so a 124 bpm track gets disco and a 95 bpm one hip hop.
+    Ties go to the earlier style in the list."""
+    import math
+    best = None
+    for key in FREESTYLE:
+        p = styles.PROFILES[key]
+        d = min(abs(math.log2(bpm * f / p["bpm"])) for f in (0.5, 1, 2))
+        if best is None or d < best[0] - 1e-9:
+            best = (d, key)
+    return {"key": best[1], **styles.PROFILES[best[1]]}
+
+
+FREESTYLE = ["disco", "hip hop", "samba", "breakdance", "robot"]     # 120, 95, 100, 110, 100 bpm
+
+
+def song_lock(ctx, score, lk=None):
+    """Lock onto the song's beat and set the score's tempo from it.
+    -> (beat_at, note): beat_at(t) for the conductor (None = no lock), note for the reply."""
+    from perception.beats import fold_bpm
+    if lk is None:
+        lk = listen(ctx)
+    if lk is None:
+        why = ctx.ears.error and "the microphone didn't open" or "I couldn't hear a clear beat"
+        return None, f"{why}, so I danced at the style's own tempo"
+    bpm, factor = fold_bpm(lk.bpm, target=score.get("bpm"), lo=config.BPM_RANGE[0], hi=config.BPM_RANGE[1])
+    score["bpm"] = int(bpm) if round(bpm, 1) == int(bpm) else round(bpm, 1)
+    ratio = {0.5: ", one step every two beats", 2.0: ", two steps per beat"}.get(factor, "")
+    note = f"I heard the song at {lk.bpm:.0f} bpm and danced on its beat{ratio}"
+    ctx.status.update(ears={"bpm": round(lk.bpm, 1), "pulse": round(lk.pulse, 3)})
+    state = {"lock": lk}
+
+    def beat_at(t):
+        return state["lock"].next_beat(t)
+
+    def relock():
+        """Between loop passes: refresh the phase from the newest audio, if it agrees on the tempo."""
+        new = ctx.ears.lock(wait_s=1.0, min_s=4.0, cancel=ctx.cancel)
+        if new is not None and abs(new.period_s - lk.period_s) / lk.period_s < 0.02:
+            state["lock"] = new
+    beat_at.relock = relock
+    return beat_at, note
+
+
+def perform_looped(ctx, score, where, beat_at=None):
     """Play the score once, or loop it (no count-in after the first pass) until the
-    requested passes, STOP, or MAX_LOOP_S. Returns the last pass's report + loop info."""
+    requested passes, STOP, or MAX_LOOP_S. Returns the last pass's report + loop info.
+    beat_at: the song's beat grid (song_lock), refreshed before every pass after the first."""
     passes = loop_count(ctx.question)
     t0, done, r = time.time(), 0, None
     while True:
-        r = ctx.conductor.perform(score, cancel=ctx.cancel, where=where, count_in=None if done == 0 else 0)
+        if beat_at is not None and done:
+            beat_at.relock()
+        r = ctx.conductor.perform(score, cancel=ctx.cancel, where=where, count_in=None if done == 0 else 0,
+                                  beat_at=beat_at)
         done += 1
         if ctx.cancel.is_set() or (passes and done >= passes):
             break
@@ -111,12 +254,17 @@ def dance(ctx, bpm, sections, where):
             score = {"bpm": bpm, "sections": sections}
         score["dancers"] = styles.dancers_for(ctx.question, where, profile["dancers"] if profile else 1)
         body_words(ctx.question, score)
+        beat_at, note = song_lock(ctx, score) if start_listening(ctx) else (None, "")
         remember(score, where, profile["name"] if profile else "dance")
-        r = perform_looped(ctx, score, where)
+        r = perform_looped(ctx, score, where, beat_at)
     finally:
         ctx.status.update(state=prev if prev != "DANCING" else "EXECUTING")
+        if ctx.ears is not None:
+            ctx.ears.stop()
     if ctx.cancel.is_set():
         raise Cancelled("dance stopped")
+    if note:
+        r = {**r, "heard": note}
     ctx.status.update(dance=r)
     return r
 
@@ -137,6 +285,27 @@ DANCE_CATALOG_BODY = (f" mode: {'|'.join(MODES)} (solo_car = legs only, solo_leg
        ns="dance", motor=True, timeout_s=config.MAX_LOOP_S + 120,
        returns=["max_sync_error_ms", "mean_sync_error_ms", "completed"])
 def dance_style(ctx, style, bars, bpm, where):
+    try:
+        return _dance_style(ctx, style, bars, bpm, where)
+    finally:
+        if ctx.ears is not None:
+            ctx.ears.stop()                                 # the mic is only open while a dance listens
+
+
+def dance_to_music(ctx, style, where):
+    """The dance_to_music skill (registered in skills/future.py, where the v3 fine-tune's
+    catalog order expects it). The webcam mic (perception/ears.py) sets the tempo and the first downbeat; the style
+    (from the library, or choreographed from Wikipedia) sets the moves. An empty style lets
+    the song's tempo pick one (style_for_tempo). No mic: the style's own tempo."""
+    if ctx.ears is None:
+        raise SkillError("I have no microphone to hear the music with")
+    try:
+        return _dance_style(ctx, style or "song", song_bars(ctx.question), 0, where, force_listen=True)
+    finally:
+        ctx.ears.stop()
+
+
+def _dance_style(ctx, style, bars, bpm, where, force_listen=False):
     """A style from the library (dance/styles.py) is danced from its profile: its meter,
     tempo, rhythms and signature poses. Any other style is grounded: read what Wikipedia
     says about it, let the LLM turn that into a score with a feel (grammar-constrained),
@@ -144,6 +313,17 @@ def dance_style(ctx, style, bars, bpm, where):
     if ctx.conductor is None:
         raise SkillError("no conductor")
     bpm = bpm if bpm >= config.BPM_RANGE[0] else 0          # 0 (or nonsense) = let the style decide
+    listening = start_listening(ctx, force_listen)          # the mic fills while we choreograph
+    early_lock = None
+    if listening:
+        bpm = 0                                             # the song sets the tempo, not the plan
+        if SONG_STYLES.match(style or ""):                  # "dance to this song": no style named
+            named = styles.match_text(ctx.question)
+            if named:
+                style = named["name"]
+            else:                                           # listen first; the tempo picks the style
+                early_lock = listen(ctx)
+                style = style_for_tempo(early_lock.bpm)["name"] if early_lock else "Disco"
     profile = styles.match(style)
     res, unreachable = None, False
     if profile:
@@ -168,6 +348,7 @@ def dance_style(ctx, style, bars, bpm, where):
     meter = 3 if score.get("meter") == 3 else 4
     score["dancers"] = styles.dancers_for(ctx.question, where, profile["dancers"] if profile else 1)
     body_words(ctx.question, score)
+    beat_at, heard = song_lock(ctx, score, early_lock) if listening else (None, "")
     remember(score, where, style)
     if why and not why.endswith((".", "!", "?")):          # cut at a sentence or clause, never mid-word
         cut = max(why.rfind(". "), why.rfind(", "), why.rfind("; "))
@@ -179,7 +360,7 @@ def dance_style(ctx, style, bars, bpm, where):
                                     f"at {score['bpm']} bpm" + (" on the LED matrix" if where == "matrix" else "")
                                     + _loop_note(ctx))
     try:
-        r = perform_looped(ctx, score, where)
+        r = perform_looped(ctx, score, where, beat_at)
     finally:
         ctx.status.update(state=prev if prev != "DANCING" else "EXECUTING")
     if ctx.cancel.is_set():
@@ -210,12 +391,14 @@ def dance_style(ctx, style, bars, bpm, where):
     feel = f"{quality_for(score)} and {'big' if size >= 1.0 else 'medium' if size >= 0.8 else 'tight'}"
     text = (f"{style[:1].upper() + style[1:]}{on}: {r['beats'] // meter} bars{of} at {score['bpm']} bpm{loops}, "
             f"{feel}, {two}{modes}. "
-            + (why.rstrip(".") + ". " if why else "") + source.strip())
+            + (why.rstrip(".") + ". " if why else "") + source.strip()
+            + (f" {heard[:1].upper() + heard[1:]}." if heard else ""))
     topic = ctx.reply_to or config.TOPIC_REPLY
     ctx.publish(topic, text)
     ctx.published.append(topic)
     ctx.answers.append(text)
-    return {**r, "style": style, "why": why, "source": "style library" if profile else res["title"] if res else None,
+    return {**r, "style": style, "why": why, "heard": heard,
+            "source": "style library" if profile else res["title"] if res else None,
             "dancers": score["dancers"], "meter": meter}
 
 

@@ -254,7 +254,7 @@ def test_perform_looped_skips_count_in_after_first_pass():
     calls = []
 
     class Cond:
-        def perform(self, score, cancel=None, where="robots", count_in=None):
+        def perform(self, score, cancel=None, where="robots", count_in=None, beat_at=None):
             calls.append(count_in)
             return {"seconds": 1.0, "beats": 16}
     ctx = SimpleNamespace(question="loop it 3 times", conductor=Cond(), cancel=threading.Event())

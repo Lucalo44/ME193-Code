@@ -27,7 +27,10 @@ class ScoreError(ValueError):
 
 def normalize(score):
     """Clamp a score into the legal range (the grammar already enforces enums)."""
-    bpm = int(max(config.BPM_RANGE[0], min(config.BPM_RANGE[1], int(score.get("bpm", 100)))))
+    # One decimal: a tempo heard from a song (perception/beats.py) is 124.6, and rounding it
+    # to 125 drifts a beat grid by 0.1 s over 30 s. Planner tempos stay whole numbers.
+    bpm = max(config.BPM_RANGE[0], min(config.BPM_RANGE[1], round(float(score.get("bpm", 100)), 1)))
+    bpm = int(bpm) if bpm == int(bpm) else bpm
     meter = 3 if score.get("meter") == 3 else BEATS_PER_BAR
     secs = []
     for s in (score.get("sections") or [])[: config.MAX_SECTIONS]:

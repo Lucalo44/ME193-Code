@@ -32,9 +32,11 @@ class Conductor:
             except Exception as e:  # noqa: BLE001
                 print(f"[conductor] stop {p.name}: {e!r}", flush=True)
 
-    def perform(self, score, cancel=None, build=None, where="robots", count_in=None):
+    def perform(self, score, cancel=None, build=None, where="robots", count_in=None, beat_at=None):
         """where: "robots" (the robot's legs, waist and arms; the matrix flashes the downbeats),
-        "matrix" (only the stick figure on the LED matrix, no motors move), "all" (both)."""
+        "matrix" (only the stick figure on the LED matrix, no motors move), "all" (both).
+        beat_at(t) -> the first beat of the song at or after wall-clock t (perception/ears.py):
+        the start is pushed so the first downbeat after the count-in lands on a song beat."""
         cancel = cancel or threading.Event()
         if not self._lock.acquire(blocking=False):
             raise RuntimeError("already dancing")
@@ -55,6 +57,9 @@ class Conductor:
             if car is not None and hasattr(car, "calibrate") and count_in != 0:   # once per loop, not every pass
                 car.calibrate()
             t_start = time.time() + PREP_S
+            if beat_at is not None:
+                lead = comp["count_in"] * comp["spb"]
+                t_start = beat_at(t_start + lead) - lead
             view = {**comp, "timelines": {n: [k for k in t if k["action"] != "frame"] if n == "figure" else t
                                           for n, t in comp["timelines"].items()}}       # frames are big; the mirror shows them
             self.emit("dance.timeline", {**view, "t_start": t_start, "server_now": time.time(),

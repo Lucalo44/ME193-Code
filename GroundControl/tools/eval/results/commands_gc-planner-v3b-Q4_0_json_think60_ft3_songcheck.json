@@ -1,0 +1,83 @@
+{
+ "summary": {
+  "set": "commands",
+  "model": "custom/gc-planner-v3b-Q4_0",
+  "mode": "json",
+  "think": 60,
+  "style": "ft3",
+  "n": 2,
+  "accuracy": 1.0,
+  "did_nothing": 0,
+  "did_wrong": 0,
+  "mean_ms": 19087,
+  "p90_ms": 17724,
+  "by_cat": {
+   "v3": "2/2"
+  },
+  "when": "2026-12-06 22:29"
+ },
+ "rows": [
+  {
+   "id": "v37",
+   "cat": "v3",
+   "text": "move to the beat of whatever song is on",
+   "outcome": "correct",
+   "why": "",
+   "plan": {
+    "think": "dance_to_music",
+    "steps": [
+     {
+      "skill": "dance_to_music",
+      "args": {
+       "style": "",
+       "where": "robots"
+      }
+     }
+    ]
+   },
+   "wall_ms": 17724,
+   "timings": {
+    "prefill_ms": 6082,
+    "prompt_n": 18,
+    "cache_n": 866,
+    "decode_ms": 11346,
+    "predicted_n": 25,
+    "tok_s": 2.12,
+    "prefill_tok_s": 3.0,
+    "wall_ms": 17625,
+    "first_token_ms": 6192
+   }
+  },
+  {
+   "id": "v38",
+   "cat": "v3",
+   "text": "salsa to the music that's playing, on the led matrix",
+   "outcome": "correct",
+   "why": "",
+   "plan": {
+    "think": "dance_to_music",
+    "steps": [
+     {
+      "skill": "dance_to_music",
+      "args": {
+       "style": "salsa",
+       "where": "matrix"
+      }
+     }
+    ]
+   },
+   "wall_ms": 20450,
+   "timings": {
+    "prefill_ms": 7302,
+    "prompt_n": 22,
+    "cache_n": 866,
+    "decode_ms": 12813,
+    "predicted_n": 28,
+    "tok_s": 2.11,
+    "prefill_tok_s": 3.0,
+    "wall_ms": 20304,
+    "first_token_ms": 7502
+   }
+  }
+ ]
+}

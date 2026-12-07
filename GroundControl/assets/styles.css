@@ -85,6 +85,9 @@ header#top { display: flex; align-items: center; gap: 14px; padding: 10px 16px; 
 .pill.PLANNING { color: #0a0e16; background: var(--accent); animation: pulse 1.2s infinite; }
 .pill.EXECUTING { color: #0a0e16; background: var(--warn); }
 .pill.DANCING { color: #0a0e16; background: linear-gradient(90deg, var(--m-mirror), var(--m-call_response), var(--m-canon)); }
+.pill.ears { font-weight: 600; letter-spacing: 0.02em; font-size: 13px; }
+.pill.ears.locked { color: var(--ok); border-color: #1f5a44; }
+.pill.ears.searching { color: var(--warn); }
 .pill.ESTOP, .pill.ERROR { color: white; background: var(--bad); }
 @keyframes pulse { 50% { filter: brightness(1.35); } }
 .doing { flex: 1; min-width: 200px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

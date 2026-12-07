@@ -28,6 +28,7 @@ class Ctx:
     wiki: object = None                   # wiki.Wiki
     web: object = None                    # websearch.WebSearch (Wikipedia's fallback)
     choreograph: callable = None          # (style, extract, bars) -> score dict | None
+    ears: object = None                   # perception.ears.Ears (the webcam mic), or None
     reply_to: str = ""
     cancel: threading.Event = field(default_factory=threading.Event)
     step_timeout: threading.Event = field(default_factory=threading.Event)

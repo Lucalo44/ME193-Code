@@ -107,6 +107,19 @@ SUPERVISE_S = 10                # how often the supervisor checks the model runn
 COUNT_IN_BEATS = 4              # matrix counts 4-3-2-1 before the first beat (one bar, like a band)
 LOOKAHEAD_S = 0.15
 
+# --- ears: dance to the song that's playing (perception/ears.py, perception/beats.py) ---
+EARS = os.environ.get("GC_EARS", "1") == "1"
+MIC_DEVICE = os.environ.get("GC_MIC", "plughw:CARD=camera,DEV=0")   # the webcam's mic
+MIC_RATE = 16000
+MIC_LATENCY_S = float(os.environ.get("GC_MIC_LATENCY_S", "0.03"))   # USB + ALSA capture delay
+LISTEN_MIN_S = 8.0              # audio needed before the first lock
+LISTEN_WINDOW_S = 12.0          # the newest seconds used for each lock
+LISTEN_MAX_WAIT_S = 15.0        # give up and dance at the style's tempo after this
+# A lock is trusted when the pulse is clear and the first and last 8 s of the clip agree on the
+# tempo (68% of windows accepted at 95% precision on 22 songs, tools/bench/beats_eval.py)
+BEAT_MIN_PULSE = float(os.environ.get("GC_BEAT_MIN_PULSE", "0.10"))
+BEAT_AGREE = 0.03
+
 # --- dashboard ---
 WEB_TLS = os.environ.get("GC_WEB_TLS", "1") == "1"   # https on :7000 (needed for the mic)
 
