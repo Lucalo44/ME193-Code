@@ -190,10 +190,14 @@ def song_lock(ctx, score, lk=None):
     if lk is None:
         lk = listen(ctx)
     if lk is None:
-        why = ctx.ears.error and "the microphone didn't open" or "I couldn't hear a clear beat"
+        why = (ctx.ears.error and "the microphone didn't open"
+               or ctx.ears.too_loud and "the music was too loud for my microphone (it clipped; turn it down "
+                                        "or move it back from the camera)"
+               or "I couldn't hear a clear beat")
         return None, f"{why}, so I danced at the style's own tempo"
     bpm, factor = fold_bpm(lk.bpm, target=score.get("bpm"), lo=config.BPM_RANGE[0], hi=config.BPM_RANGE[1])
-    score["bpm"] = int(bpm) if round(bpm, 1) == int(bpm) else round(bpm, 1)
+    b1 = round(bpm, 1)
+    score["bpm"] = int(b1) if b1 == int(b1) else b1          # "121 bpm", not "121.0"
     ratio = {0.5: ", one step every two beats", 2.0: ", two steps per beat"}.get(factor, "")
     note = f"I heard the song at {lk.bpm:.0f} bpm and danced on its beat{ratio}"
     ctx.status.update(ears={"bpm": round(lk.bpm, 1), "pulse": round(lk.pulse, 3)})

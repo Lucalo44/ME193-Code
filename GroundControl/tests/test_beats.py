@@ -192,3 +192,12 @@ def test_a_dropped_song_dance_is_added_back():
     assert ensure_song_dance(heart, "show a heart") is heart
     has = {"steps": [{"skill": "dance", "args": {}}, {"skill": "mqtt_publish", "args": {}}]}
     assert ensure_song_dance(has, "dance to this song then tell me on luca how in sync you were") is has
+
+
+def test_clipping_is_detected_at_any_ceiling():
+    from perception.ears import clipped
+    x = drum_loop(110, secs=4)
+    assert clipped(x) < 0.01
+    loud = np.clip(x * 8, -0.125, 0.125)              # this webcam flat-tops at 0.125 before its gain
+    assert clipped(loud) > 0.05
+    assert clipped(np.zeros(16000, np.float32)) == 0.0

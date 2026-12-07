@@ -112,6 +112,12 @@ EARS = os.environ.get("GC_EARS", "1") == "1"
 MIC_DEVICE = os.environ.get("GC_MIC", "plughw:CARD=camera,DEV=0")   # the webcam's mic
 MIC_RATE = 16000
 MIC_LATENCY_S = float(os.environ.get("GC_MIC_LATENCY_S", "0.03"))   # USB + ALSA capture delay
+# The webcam's "Mic Capture Volume" is digital, after the capsule: a phone playing loud next to
+# the camera already flat-tops the input (peaks pinned at 0.125 at 0 dB), and at the default
+# +24 dB 31% of samples clipped. 50% (+12 dB) leaves headroom; a laptop across the room was
+# inaudible even at +24 dB, so the music has to be near the camera at a moderate volume.
+MIC_GAIN_PCT = int(os.environ.get("GC_MIC_GAIN_PCT", "50"))
+MIC_CLIP_FRAC = 0.01            # more than 1% of samples pinned at the peak = clipping
 LISTEN_MIN_S = 8.0              # audio needed before the first lock
 LISTEN_WINDOW_S = 12.0          # the newest seconds used for each lock
 LISTEN_MAX_WAIT_S = 15.0        # give up and dance at the style's tempo after this
