@@ -63,6 +63,10 @@ WHEEL_MAX = 255                 # sketch's MAX_SPEED
 WHEEL_SIGN_L = int(os.environ.get("GC_WHEEL_SIGN_L", "-1"))
 WHEEL_SIGN_R = int(os.environ.get("GC_WHEEL_SIGN_R", "-1"))
 CAR_DEADMAN_S = 0.6             # drive() refresh needed or the wheels stop
+# Every wheel command is scaled by this on the way to the motors (dances, drive, turns, spins).
+# Filming 2026-12-08: at full PWM the wheels spun far too fast, so 0.5 by default. Tune with
+# GC_WHEEL_SCALE (0.1-1.0) and restart the app; open-loop turns stretch their time to match.
+WHEEL_SCALE = min(1.0, max(0.1, float(os.environ.get("GC_WHEEL_SCALE", "0.5"))))
 
 # LEGO Double Motor: reached through lego_service/lego_server.py on the board HOST
 # (the app container has no D-Bus/BlueZ access). In the container the host is the

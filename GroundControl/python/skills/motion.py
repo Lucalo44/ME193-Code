@@ -73,7 +73,7 @@ def _turn(ctx, degrees, timeout=8.0):
                     "mode": "closed-loop"}
         sgn = 1 if degrees > 0 else -1
         ctx.hal.drive(-sgn * TURN_SPEED, sgn * TURN_SPEED)
-        ctx.sleep(abs(degrees) / OPEN_LOOP_DEG_PER_S)
+        ctx.sleep(abs(degrees) / (OPEN_LOOP_DEG_PER_S * config.WHEEL_SCALE))   # slower wheels, longer turn
         return {"yaw": None, "turned": degrees, "mode": "open-loop"}
     finally:
         ctx.hal.stop()
