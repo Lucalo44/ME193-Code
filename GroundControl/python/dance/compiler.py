@@ -32,11 +32,15 @@ def normalize(score):
     bpm = max(config.BPM_RANGE[0], min(config.BPM_RANGE[1], round(float(score.get("bpm", 100)), 1)))
     bpm = int(bpm) if bpm == int(bpm) else bpm
     meter = 3 if score.get("meter") == 3 else BEATS_PER_BAR
+    # A whole song (dance/favorite.py, never the planner): longer limits than a planned phrase.
+    song = bool(score.get("full_song"))
+    max_secs, max_bars = (64, 16) if song else (config.MAX_SECTIONS, config.MAX_SECTION_BARS)
+    max_s = config.MAX_SONG_S if song else config.MAX_DANCE_S
     secs = []
-    for s in (score.get("sections") or [])[: config.MAX_SECTIONS]:
+    for s in (score.get("sections") or [])[:max_secs]:
         if s.get("mode") not in MODES or s.get("car") not in CAR_MOVES or s.get("lego") not in LEGO_MOVES:
             raise ScoreError(f"bad section {s}")
-        sec = {"bars": int(max(1, min(config.MAX_SECTION_BARS, int(s.get("bars", 1))))),
+        sec = {"bars": int(max(1, min(max_bars, int(s.get("bars", 1))))),
                "mode": s["mode"], "car": s["car"], "lego": s["lego"]}
         rhythm = {k: v for k, v in (s.get("rhythm") or {}).items() if k in LANES and valid_rhythm(v)}
         fig = {k: list(v)[:8] for k, v in (s.get("fig") or {}).items() if k in LANES and v}
@@ -49,7 +53,7 @@ def normalize(score):
         raise ScoreError("no sections")
     # Respect the 60 s cap by dropping bars from the end.
     spb = 60.0 / bpm
-    max_beats = int(config.MAX_DANCE_S / spb) - config.COUNT_IN_BEATS - 1
+    max_beats = int(max_s / spb) - config.COUNT_IN_BEATS - 1
     total = 0
     out = []
     for s in secs:
@@ -75,6 +79,8 @@ def normalize(score):
         norm["quality"] = score["quality"]
     if score.get("feel"):
         norm["feel"] = str(score["feel"])[:20]
+    if song:
+        norm["full_song"] = True
     return norm
 
 
@@ -177,7 +183,7 @@ def compile_score(score, build=None, intensity=0.7, count_in=None):
 
     legs_t, waist_t, arms_t = finish(car), finish(waist), finish(lego)
     seconds = (total_beats + ci) * spb
-    if seconds > config.MAX_DANCE_S + 1e-6:
+    if seconds > (config.MAX_SONG_S if score.get("full_song") else config.MAX_DANCE_S) + 1e-6:
         raise ScoreError(f"dance too long: {seconds:.1f}s")
     return {"bpm": bpm, "spb": spb, "beats": total_beats, "count_in": ci, "meter": meter,
             "dancers": score.get("dancers", 1), "style": score.get("style"),

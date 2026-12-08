@@ -20,7 +20,9 @@ WHERE = Enum(["robots", "matrix", "all"], default="robots")   # older plans with
 # (and the fine-tuned model) only writes one phrase of 1-8 bars, and "loop it" is
 # unambiguous enough that deterministic code shouldn't depend on the model noticing.
 _LOOP = re.compile(r"\b(loop\w*|on repeat|repeat\w*|over and over|again and again|forever|non-?stop|"
-                   r"continuous\w*|keep (dancing|going|it going)|until i (say )?stop|till i (say )?stop)\b", re.I)
+                   r"continuous\w*|keep (on )?(dancing|going|it going|grooving|moving)|"
+                   r"continue (dancing|the dance|grooving)|carry on( dancing)?|don'?t stop|"
+                   r"until i (say )?stop|till i (say )?stop)\b", re.I)
 _NUMWORD = {"once": 1, "twice": 2, "thrice": 3, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
             "seven": 7, "eight": 8, "nine": 9, "ten": 10}
 _COUNT = re.compile(r"\b(\d+|once|twice|thrice|two|three|four|five|six|seven|eight|nine|ten)\s*(times|x|loops|rounds|passes)?\b",
@@ -125,7 +127,87 @@ def song_plan(text):
         "style": style, "where": where}}]}
 
 
-DANCE_SKILLS = {"dance", "dance_style", "dance_to_music", "dance_previous"}
+# "keep dancing": the previous dance, looped until STOP, on the song's beat if one is playing
+# (dance_previous listens between passes). Only when that's the whole command.
+_KEEP = re.compile(r"^\W*((ok(ay)?|now|please|robot|hey|just|and)\W+)*(keep|continue|carry on|go on|don'?t stop|"
+                   r"never stop)\b", re.I)
+_KEEP_WORDS = set("""keep keeps continue carry go on don't dont stop never dancing dance grooving groove moving going
+it up please ok okay now robot hey just and to this that the song music track tune beat along with""".split())
+
+
+def keeps_going(text):
+    """"keep dancing", "continue", "don't stop": nothing else in the words."""
+    t = (text or "").strip()
+    words = re.findall(r"[a-z']+", t.lower())
+    return bool(_KEEP.search(t)) and bool(words) and all(w in _KEEP_WORDS for w in words)
+
+
+def keep_plan(text):
+    """-> the plan for "keep dancing": the previous dance if there is one, else a freestyle to
+    whatever is playing (dance_to_music), else None (nothing to keep doing)."""
+    if not keeps_going(text):
+        return None
+    if LAST_DANCE:
+        return {"think": "keep dancing", "steps": [{"skill": "dance_previous", "args": {}}]}
+    return {"think": "keep dancing", "steps": [{"skill": "dance_to_music", "args": {"style": "", "where": "robots"}}]}
+
+
+# The robot's favourite song (dance/favorite.py): "dance to your favourite song", "dance to
+# paper planes". The planner was never trained on it, so the route is deterministic.
+_FAV = re.compile(r"\b(your|ur|the robot'?s|its|robot'?s) (very |all[- ]time )?(fav(ou?rite)?|fave|best[- ]loved) "
+                  r"(song|track|tune|music|jam)\b|\bpaper ?planes?\b", re.I)
+_ASK_FAV = re.compile(r"\b(what'?s|what is|which is|which|what|tell me|name)\b.{0,30}\b(fav(ou?rite)?|fave) "
+                      r"(song|track|tune|music|jam)\b|\bdo you have a (fav(ou?rite)?|fave) (song|track)\b", re.I)
+
+
+def wants_favorite(text):
+    t = text or ""
+    return bool(_FAV.search(t)) and bool(_MOVE.search(t) or re.search(r"\b(perform|play|put on)\b", t, re.I))
+
+
+def asks_favorite(text):
+    """"What's your favourite song?" (and no dancing asked for)."""
+    return bool(_ASK_FAV.search(text or "")) and not wants_favorite(text)
+
+
+def favorite_answer():
+    from dance import favorite as fav
+    return (f"{fav.NAME} by {fav.ARTIST} ({fav.YEAR}). Play it near my webcam and say "
+            f"\"dance to your favourite song\": I find where it is in the song and dance my routine for it, "
+            f"gunshots and all.")
+
+
+def _where(t):
+    return ("all" if re.search(r"\b(robots and (the )?(led )?matrix|everything|everywhere|both)\b", t, re.I) else
+            "matrix" if re.search(r"\b(matrix|leds?|stick figure|screen|display)\b", t, re.I) else "robots")
+
+
+def favorite_plan(text):
+    t = (text or "").strip()
+    if not wants_favorite(t) or _CHAIN.search(t):
+        return None
+    return {"think": "dance to my favourite song", "steps": [{"skill": "dance_favorite", "args": {"where": _where(t)}}]}
+
+
+def ensure_favorite(plan, text):
+    """A compound command about the favourite song, planned by the LLM: its dance steps become
+    dance_favorite (the planner doesn't know the skill), or one is added first."""
+    if not wants_favorite(text) or not plan:
+        return plan
+    steps, out, done = list(plan.get("steps") or []), [], False
+    for st in steps:
+        if st.get("skill") in DANCE_SKILLS:
+            if not done:
+                out.append({"skill": "dance_favorite", "args": {"where": st.get("args", {}).get("where") or _where(text)}})
+                done = True
+            continue
+        out.append(st)
+    if not done:
+        out.insert(0, {"skill": "dance_favorite", "args": {"where": _where(text)}})
+    return {**plan, "steps": out}
+
+
+DANCE_SKILLS = {"dance", "dance_style", "dance_to_music", "dance_previous", "dance_favorite"}
 
 
 def ensure_song_dance(plan, text):
@@ -215,15 +297,22 @@ def song_lock(ctx, score, lk=None):
     return beat_at, note
 
 
-def perform_looped(ctx, score, where, beat_at=None):
+def perform_looped(ctx, score, where, beat_at=None, listen=False):
     """Play the score once, or loop it (no count-in after the first pass) until the
     requested passes, STOP, or MAX_LOOP_S. Returns the last pass's report + loop info.
-    beat_at: the song's beat grid (song_lock), refreshed before every pass after the first."""
+    beat_at: the song's beat grid (song_lock), refreshed before every pass after the first.
+    listen: no beat yet, but the mic is open ("keep dancing"): between passes, if a song's
+    beat has appeared, the next passes take its tempo (folded) and its downbeat."""
     passes = loop_count(ctx.question)
-    t0, done, r = time.time(), 0, None
+    t0, done, r, heard = time.time(), 0, None, ""
     while True:
         if beat_at is not None and done:
             beat_at.relock()
+        elif listen and done and ctx.ears is not None:
+            lk = ctx.ears.lock(wait_s=1.0, cancel=ctx.cancel)       # the audio heard during the last pass
+            if lk is not None:
+                beat_at, heard = song_lock(ctx, score, lk)
+                ctx.status.set_state("DANCING", f"Dancing on the song's beat at {score['bpm']} bpm" + _loop_note(ctx))
         r = ctx.conductor.perform(score, cancel=ctx.cancel, where=where, count_in=None if done == 0 else 0,
                                   beat_at=beat_at)
         done += 1
@@ -231,7 +320,10 @@ def perform_looped(ctx, score, where, beat_at=None):
             break
         if time.time() - t0 + r.get("seconds", 0) > config.MAX_LOOP_S:
             break
-    return {**r, "loops": done, "looped": passes != 1}
+    out = {**r, "loops": done, "looped": passes != 1}
+    if heard:
+        out["heard"] = heard
+    return out
 
 
 @skill("dance",
@@ -485,17 +577,26 @@ def dance_previous(ctx):
     prev = ctx.status.get("state")
     ctx.status.set_state("DANCING", f"Dancing the previous dance ({label}) at {score['bpm']} bpm"
                                     + (" on the LED matrix" if where == "matrix" else "") + _loop_note(ctx))
+    # "keep dancing" (or song words): start straight away at the dance's own tempo, and listen
+    # while dancing; once a song's beat is heard, the next pass dances on it.
+    listen = ctx.ears is not None and (keeps_going(ctx.question) or wants_song(ctx.question)) and ctx.ears.start()
     try:
-        r = perform_looped(ctx, score, where)
+        r = perform_looped(ctx, score, where, listen=listen)
     finally:
         ctx.status.update(state=prev if prev != "DANCING" else "EXECUTING")
+        if listen:
+            ctx.ears.stop()
     if ctx.cancel.is_set():
         raise Cancelled("dance stopped")
     ctx.status.update(dance=r)
     on = {"matrix": " on the LED matrix", "all": " with the robots and the LED matrix"}.get(where, "")
     loops = f", looped {r['loops']} times" if r.get("looped") and r["loops"] > 1 else ""
     two = ", two dancers" if where != "robots" and score.get("dancers") == 2 else ""
-    text = f"The previous dance ({label}){on}: {r['beats'] // meter} bars at {score['bpm']} bpm{loops}{two}."
+    heard = r.get("heard", "")
+    if listen and not heard:
+        heard = "I listened for a song but didn't hear a clear beat, so I kept the dance's own tempo"
+    text = (f"The previous dance ({label}){on}: {r['beats'] // meter} bars at {score['bpm']} bpm{loops}{two}."
+            + (f" {heard[:1].upper() + heard[1:]}." if heard else ""))
     topic = ctx.reply_to or config.TOPIC_REPLY
     ctx.publish(topic, text)
     ctx.published.append(topic)
@@ -504,3 +605,161 @@ def dance_previous(ctx):
 
 
 REGISTRY["dance_previous"].enabled = False      # never in the planner's catalog or grammar
+
+
+# ---- the favourite song: Paper Planes (dance/favorite.py), danced from wherever it is.
+# Listen; find the song and the position in it (perception/songid.py); join at the next
+# phrase with a count-in that ends on that bar's downbeat; dance the routine to the end of the
+# song in one performance (the beat grid is the track's own, so nothing drifts). While it
+# dances it keeps listening: a match one chorus off (songid's only kind of miss) or a song
+# that started late moves the dance to the right bar. No song heard: from memory, at 86 bpm.
+FAV_MIN_S = 8.0          # audio before the first search
+FAV_WINDOW_S = 12.0      # the newest audio each search uses
+FAV_AGREE_S = 0.06       # two searches in a row must put the song's start within this
+FAV_JUMP_S = 0.3         # a later match this far from the dance's grid moves the dance...
+FAV_JUMP_MARGIN = 0.1    # ...if it also beats the dance's own position by this much (the three
+                         # choruses are near-identical: 0.51 vs 0.50 on the board, which must not
+                         # move the dance; the section after a wrong chorus scores ~0.1-0.2)
+FAV_MAX_JUMPS = 3
+
+
+def find_song(ctx, ref, wait_s, speeds=None, near=None, pause_s=0.25, stop=None):
+    """-> (zero, Match): zero = the wall-clock time the track's 0:00 played, once two searches
+    in a row agree on it; (None, None) when the song isn't heard within wait_s.
+    near: only accept a zero at least FAV_JUMP_S away from this one that also scores
+    FAV_JUMP_MARGIN better than the position `near` implies (a correction).
+    pause_s: between searches (one search is 1.6 s of CPU on the board, 0.3-0.8 s once the
+    speed is known; while dancing, the motors' schedulers come first)."""
+    from perception import songid
+    ears, deadline, prev = ctx.ears, time.time() + wait_s, None
+    while time.time() < deadline and not ctx.cancel.is_set() and not ears.error and not (stop and stop.is_set()):
+        if ears.heard_s() >= FAV_MIN_S:
+            x, t_first, rate = ears.recent(FAV_WINDOW_S)
+            m = songid.locate(x, rate, ref, expect_s=None if near is None else t_first - near,
+                              **({"speeds": speeds} if speeds is not None else {}))
+            zero = None if m is None else t_first - m.pos_s
+            if m is not None:
+                print(f"[song] {ref.name} {m.summary()} zero={zero:.3f}"
+                      + (f" (the dance's place scores {m.expected:.2f})" if m.expected is not None else ""), flush=True)
+                ctx.status.update(ears={"song": ref.name, "at_s": round(m.end_s, 1),
+                                        "score": round(m.score, 2)})
+            if zero is not None and near is not None and (abs(zero - near) < FAV_JUMP_S
+                                                          or m.score - (m.expected or 0) < FAV_JUMP_MARGIN):
+                zero = None                                   # the dance's own place is as good: keep it
+            if zero is not None and prev is not None and abs(zero - prev[0]) < FAV_AGREE_S:
+                return zero, m
+            prev = (zero, m) if zero is not None else None
+        time.sleep(pause_s)
+    return None, None
+
+
+@skill("dance_favorite", "dance to the robot's favourite song (Paper Planes by M.I.A.), in sync if it's playing",
+       args={"where": WHERE}, ns="dance", motor=True,
+       timeout_s=config.MAX_SONG_S + config.LISTEN_MAX_WAIT_S + 60,
+       returns=["max_sync_error_ms", "mean_sync_error_ms", "completed"])
+def dance_favorite(ctx, where):
+    import math
+    import threading
+
+    from dance import favorite as fav
+    from dance.conductor import PREP_S
+    from perception import songid
+    if ctx.conductor is None:
+        raise SkillError("no conductor")
+    ref = songid.Reference.load(fav.REF)
+    bar_s = 4 * ref.period_s
+    listening = ctx.ears is not None and ctx.ears.start()
+    prev_state = ctx.status.get("state")
+    ctx.status.set_state("DANCING", f"Listening for {fav.NAME}")
+    zero, match, why_not = None, None, ""
+    try:
+        if listening:
+            zero, match = find_song(ctx, ref, config.LISTEN_MAX_WAIT_S)
+        if zero is None:
+            why_not = ("I have no microphone" if ctx.ears is None
+                       else "the microphone didn't open" if ctx.ears.error
+                       else "I couldn't hear it")
+        heard_at = None if match is None else match.end_s
+        first, jumps, joined, r, late = True, 0, None, None, False
+        while not ctx.cancel.is_set():
+            if zero is not None:
+                lead = (config.COUNT_IN_BEATS if first else 0) * ref.period_s
+                ready = time.time() + PREP_S + lead + 1.2        # compile (0.7 s on the board with the matrix
+                #                                                 figure) + arm, with room to spare
+                bar = fav.start_bar(max(0, math.ceil((ready - zero - ref.t0_s) / bar_s)))
+                if bar >= fav.END_BAR:
+                    break                                        # the song is (nearly) over
+                downbeat = zero + fav.bar_time(bar, ref.t0_s, ref.period_s)
+                beat_at = (lambda d: (lambda t: d))(downbeat)
+            else:
+                bar, beat_at = 0, None                           # from memory, from the top
+            joined = bar if joined is None else joined
+            score = fav.score_from(bar)
+            ctx.status.set_state("DANCING", f"Dancing to {fav.NAME}: {fav.part_at(bar)}, bar {bar + 1}"
+                                            + ("" if zero is not None else " (from memory)")
+                                            + (" on the LED matrix" if where == "matrix" else ""))
+            local, done, jump = threading.Event(), threading.Event(), {}
+
+            def watch(cur=zero):
+                """Keep listening; a firm disagreement with the dance's grid stops this pass."""
+                sp = None if match is None else [round(match.speed + d, 4) for d in (-0.0025, 0, 0.0025)]
+                while not done.is_set():
+                    if ctx.cancel.is_set():
+                        local.set()
+                        return
+                    if listening and jumps < FAV_MAX_JUMPS:
+                        z, m = find_song(ctx, ref, 6.0, speeds=sp if cur is not None else None, near=cur,
+                                         pause_s=1.5, stop=done)
+                        if z is not None:
+                            jump.update(zero=z, match=m)
+                            local.set()
+                            return
+                    else:
+                        time.sleep(0.25)
+            w = threading.Thread(target=watch, daemon=True)
+            w.start()
+            try:
+                r = ctx.conductor.perform(score, cancel=local, where=where, count_in=None if first else 0,
+                                          beat_at=beat_at)
+            finally:
+                done.set()
+                w.join(timeout=5)
+            first = False
+            if jump and not ctx.cancel.is_set():
+                if zero is None:                                 # dancing from memory, then the song came on
+                    late, joined = True, None
+                zero, match, jumps = jump["zero"], jump["match"], jumps + 1
+                heard_at = heard_at if heard_at is not None else match.end_s
+                print(f"[song] jump {jumps}: the song started at {zero:.3f}", flush=True)
+                continue
+            break
+    finally:
+        ctx.status.update(state=prev_state if prev_state != "DANCING" else "EXECUTING")
+        if listening:
+            ctx.ears.stop()
+    if ctx.cancel.is_set():
+        raise Cancelled("dance stopped")
+    if r is None:
+        raise SkillError(f"{fav.NAME} is nearly over: start it again and ask me once more")
+    remember(fav.score_from(12, 28), where, fav.NAME)        # "do it again" = a verse, the break, a chorus
+    ctx.status.update(dance=r)
+    on = {"matrix": " on the LED matrix", "all": " with the robots and the LED matrix"}.get(where, "")
+    title = f"{fav.NAME} by {fav.ARTIST}, my favourite song{on}"
+    if zero is not None and joined is not None and heard_at is not None:
+        m, sec = divmod(int(heard_at), 60)
+        fixes = jumps - late
+        text = ((f"{title}: I didn't hear it at first, so I started from memory; then I heard it {m}:{sec:02d} in "
+                 f"and moved onto its beat at bar {joined + 1} ({fav.part_at(joined)})") if late else
+                (f"{title}: I heard it {m}:{sec:02d} in and joined at bar {joined + 1} ({fav.part_at(joined)}), "
+                 f"on its beat at {fav.BPM:g} bpm")) + ", to the end of the song" \
+            + (f"; I moved to the right bar {fixes} time{'s' if fixes > 1 else ''} while dancing" if fixes else "") + "."
+    else:
+        text = f"{title}: {why_not}, so I danced it from memory at {fav.BPM:g} bpm, start to finish."
+    topic = ctx.reply_to or config.TOPIC_REPLY
+    ctx.publish(topic, text)
+    ctx.published.append(topic)
+    ctx.answers.append(text)
+    return {**r, "song": fav.NAME, "joined_bar": joined, "jumps": jumps, "in_sync": zero is not None}
+
+
+REGISTRY["dance_favorite"].enabled = False      # never in the planner's catalog or grammar

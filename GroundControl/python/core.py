@@ -32,7 +32,8 @@ from planner.planner import Planner
 from command_log import CommandLog
 from planner.normalize import normalize, turn_default_left
 from skills.context import Ctx
-from skills.dance_skill import LAST_DANCE, ensure_song_dance, only_previous, refers_to_previous, song_plan
+from skills.dance_skill import (LAST_DANCE, asks_favorite, ensure_favorite, ensure_song_dance, favorite_answer,
+                                 favorite_plan, keep_plan, only_previous, refers_to_previous, song_plan)
 from skills.matrix import Matrix
 from perception.budget import Budget, mode_for_state
 from status import Status
@@ -313,6 +314,16 @@ class GroundControl:
             self.viz.emit("llm.done", {"id": job.id, "plan": job.plan, "raw_text": f"(replay of: {last['text']})",
                                        "timings": {}, "decisions": []})
             plan, info = job.plan, {}
+        elif job.plan is None and asks_favorite(job.text):
+            reply = favorite_answer()
+            self.mqtt.publish(job.reply_to, reply)
+            self._finish(job, reply, t_start, {}, [])
+            return
+        elif job.plan is None and ((fp := favorite_plan(job.text)) or (fp := keep_plan(job.text))):
+            # "dance to your favourite song" / "keep dancing": deterministic, no LLM
+            job.plan, plan, info = fp, fp, {}
+            self.viz.emit("llm.done", {"id": job.id, "plan": plan, "decisions": [], "timings": {},
+                                       "raw_text": f"({fp['think']}: no LLM needed)"})
         elif job.plan is None and refers_to_previous(job.text) and not LAST_DANCE:
             reply = "There's no previous dance yet. Ask for a dance first."
             self.mqtt.publish(job.reply_to, reply)
@@ -349,7 +360,10 @@ class GroundControl:
                 plan, info = None, {"error": f"LLM unavailable: {e}"}
             if plan is not None and refers_to_previous(job.text):
                 plan = swap_in_previous(plan)
-            if plan is not None and self.ears is not None:
+            if plan is not None:
+                plan = ensure_favorite(plan, job.text)
+            if plan is not None and self.ears is not None and not any(
+                    st.get("skill") == "dance_favorite" for st in plan.get("steps") or []):
                 plan = ensure_song_dance(plan, job.text)
         if self.planner.last_tok_s:
             self.status.update(llm_tok_s=self.planner.last_tok_s)

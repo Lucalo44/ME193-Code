@@ -97,6 +97,7 @@ BPM_RANGE = (60, 160)
 MAX_SECTIONS = 4
 MAX_SECTION_BARS = 4
 MAX_DANCE_S = 60
+MAX_SONG_S = 240               # the favourite song, danced whole (dance/favorite.py): 204 s
 MAX_LOOP_S = 300               # a looped dance ("loop it", "until I say stop") ends after 5 min or on STOP
 MAX_LOOPS = 20
 # One robot (legs/waist/arms) in the planner's prompt. On: v2 scored 83/84 with it (docs/EVAL.md),
